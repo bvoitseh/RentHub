@@ -4,6 +4,8 @@ import type { EquipmentStatus } from '@/features/catalog/types'
 export interface AdminUser {
   id: number
   name: string
+  /** Profile photo (D-59); null = initials. */
+  avatarUrl: string | null
   email: string
   phone: string | null
   city: string | null

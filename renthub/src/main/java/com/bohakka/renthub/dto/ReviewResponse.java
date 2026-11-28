@@ -14,6 +14,6 @@ public record ReviewResponse(Long id, Long bookingId, Item equipment, Person aut
 	}
 
 	/** {@code deactivated}: FR-3c, the profile and reviews show the user as deactivated. */
-	public record Person(Long id, String name, boolean deactivated) {
+	public record Person(Long id, String name, String avatarUrl, boolean deactivated) {
 	}
 }

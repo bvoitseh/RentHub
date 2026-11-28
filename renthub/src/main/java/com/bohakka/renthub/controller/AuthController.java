@@ -1,5 +1,6 @@
 package com.bohakka.renthub.controller;
 
+import com.bohakka.renthub.service.AvatarService;
 import com.bohakka.renthub.dto.EmailRequest;
 import com.bohakka.renthub.dto.LoginRequest;
 import com.bohakka.renthub.dto.RegisterRequest;
@@ -33,6 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 class AuthController {
 
 	private final RegistrationService registration;
+	private final AvatarService avatars;
 	private final LoginService login;
 	private final AccountService accounts;
 	private final EmailVerificationService verification;
@@ -43,23 +45,23 @@ class AuthController {
 	UserResponse register(@Valid @RequestBody RegisterRequest request, HttpServletRequest http,
 			HttpServletResponse response) {
 		User user = registration.register(request, http.getRemoteAddr());
-		return UserResponse.from(login.startSession(user, http, response));
+		return toResponse(login.startSession(user, http, response));
 	}
 
 	@PostMapping("/login")
 	UserResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http, HttpServletResponse response) {
-		return UserResponse.from(login.login(request, http, response));
+		return toResponse(login.login(request, http, response));
 	}
 
 	@PostMapping("/restore")
 	UserResponse restore(@Valid @RequestBody LoginRequest request, HttpServletRequest http,
 			HttpServletResponse response) {
-		return UserResponse.from(login.restore(request, http, response));
+		return toResponse(login.restore(request, http, response));
 	}
 
 	@GetMapping("/me")
 	UserResponse me(@AuthenticationPrincipal AppUserDetails principal) {
-		return UserResponse.from(accounts.get(principal.getId()));
+		return toResponse(accounts.get(principal.getId()));
 	}
 
 	@PostMapping("/verify-email")
@@ -84,5 +86,9 @@ class AuthController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
 		passwordReset.reset(request.token(), request.password());
+	}
+
+	private UserResponse toResponse(User user) {
+		return UserResponse.from(user, avatars.url(user));
 	}
 }

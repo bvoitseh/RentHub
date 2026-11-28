@@ -23,6 +23,8 @@ export interface ChatMessage {
 export interface ChatParty {
   id: number
   name: string
+  /** Profile photo (D-59); null = initials. */
+  avatarUrl: string | null
   /** False when the user is blocked or deactivated: they cannot receive messages. */
   available: boolean
   /** D-58: null when either side hides their online status. */

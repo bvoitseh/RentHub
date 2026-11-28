@@ -1,5 +1,6 @@
 package com.bohakka.renthub.service.impl;
 
+import com.bohakka.renthub.service.AvatarService;
 import com.bohakka.renthub.dto.PublicProfileResponse;
 import com.bohakka.renthub.entity.CancelledBy;
 import com.bohakka.renthub.entity.ComplaintStatus;
@@ -23,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class PublicProfileServiceImpl implements PublicProfileService {
 
 	private final UserRepository users;
+	private final AvatarService avatars;
 	private final BookingRepository bookings;
 	private final ComplaintRepository complaints;
 
@@ -32,7 +34,7 @@ public class PublicProfileServiceImpl implements PublicProfileService {
 		User user = users.findById(userId)
 			.filter(u -> u.getRole() == Role.USER)
 			.orElseThrow(() -> new NotFoundException("user.not_found", "user.not_found"));
-		return new PublicProfileResponse(user.getId(), user.getName(), user.getCity(), user.getOwnerType(),
+		return new PublicProfileResponse(user.getId(), user.getName(), avatars.url(user), user.getCity(), user.getOwnerType(),
 			user.getCompanyName(), user.isDeactivated(), EquipmentMapper.rating(user), user.getReviewCount(),
 			Math.toIntExact(bookings.countCancelledBy(user.getId(), CancelledBy.OWNER)),
 			Math.toIntExact(complaints.countByAgainstUserIdAndStatusNot(user.getId(), ComplaintStatus.REJECTED)),

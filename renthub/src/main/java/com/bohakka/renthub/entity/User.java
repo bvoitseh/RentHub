@@ -67,6 +67,10 @@ public class User {
 	@Column(name = "show_online_status", nullable = false)
 	private boolean showOnlineStatus = true;
 
+	/** D-59: the profile photo in the public photos bucket; null = initials are shown instead. */
+	@Column(name = "avatar_key")
+	private String avatarKey;
+
 	@Column(nullable = false)
 	private boolean blocked;
 
@@ -151,6 +155,18 @@ public class User {
 
 	public void setShowOnlineStatus(boolean show) {
 		this.showOnlineStatus = show;
+	}
+
+	/** Sets a new profile photo and returns the previous key (null when there was none), to be removed. */
+	public String replaceAvatar(String key) {
+		String previous = avatarKey;
+		avatarKey = key;
+		return previous;
+	}
+
+	/** Removes the profile photo and returns its key (null when there was none). */
+	public String removeAvatar() {
+		return replaceAvatar(null);
 	}
 
 	/** FR-3c: the account is kept, listings are hidden by the catalogue, no e-mails are sent. */

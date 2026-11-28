@@ -1,4 +1,5 @@
 import { Alert } from '@/components/ui/Alert'
+import { UserAvatar } from '@/components/ui/UserAvatar'
 import { OwnerLabel } from '@/features/catalog/components/OwnerLabel'
 import { formatMonth } from '@/features/catalog/format'
 import type { PublicProfile } from '@/features/catalog/types'
@@ -18,12 +19,15 @@ export function PublicProfileCard({ profile }: { profile: PublicProfile }) {
   return (
     <section className="flex flex-col gap-4 rounded-lg border border-slate-200 bg-surface p-6">
       {profile.deactivated && <Alert tone="warning">{t.deactivated}</Alert>}
-      <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-bold text-slate-900">{profile.name}</h1>
-        <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
-          <OwnerLabel ownerType={profile.ownerType} companyName={profile.companyName} />
-          {profile.city && <span>{profile.city}</span>}
-          <span>{t.memberSince(formatMonth(profile.memberSince))}</span>
+      <div className="flex flex-wrap items-center gap-4">
+        <UserAvatar id={profile.id} name={profile.name} avatarUrl={profile.avatarUrl} size="lg" />
+        <div className="flex min-w-0 flex-col gap-2">
+          <h1 className="text-2xl font-bold text-slate-900">{profile.name}</h1>
+          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
+            <OwnerLabel ownerType={profile.ownerType} companyName={profile.companyName} />
+            {profile.city && <span>{profile.city}</span>}
+            <span>{t.memberSince(formatMonth(profile.memberSince))}</span>
+          </div>
         </div>
       </div>
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">

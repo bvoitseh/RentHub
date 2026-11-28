@@ -1,5 +1,6 @@
 import { Link, NavLink, useNavigate } from 'react-router'
 import { IconButton } from '@/components/ui/IconButton'
+import { UserAvatar } from '@/components/ui/UserAvatar'
 import { useLogout } from '@/features/auth/hooks/useAuthMutations'
 import { useCurrentUser } from '@/features/auth/hooks/useCurrentUser'
 import { uk } from '@/i18n/uk'
@@ -34,7 +35,8 @@ export function UserMenu() {
 
   return (
     <div className="flex items-center gap-1">
-      <NavLink to="/profile" className={linkClass} title={t.profile}>
+      <NavLink to="/profile" className={(s) => `inline-flex items-center gap-2 ${linkClass(s)}`} title={t.profile}>
+        <UserAvatar id={user.id} name={user.name} avatarUrl={user.avatarUrl} size="sm" />
         {user.name}
       </NavLink>
       <IconButton

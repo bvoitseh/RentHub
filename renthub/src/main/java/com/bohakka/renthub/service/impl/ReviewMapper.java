@@ -1,5 +1,6 @@
 package com.bohakka.renthub.service.impl;
 
+import com.bohakka.renthub.service.AvatarService;
 import com.bohakka.renthub.dto.ReviewResponse;
 import com.bohakka.renthub.entity.Equipment;
 import com.bohakka.renthub.entity.Review;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Component;
 public class ReviewMapper {
 
 	private final ReviewProperties properties;
+	private final AvatarService avatars;
 	private final Clock clock;
 
 	public ReviewResponse toResponse(Review r, Long viewerId) {
@@ -25,7 +27,7 @@ public class ReviewMapper {
 			r.isPublished(), r.getPublishedAt(), r.getReply(), r.getRepliedAt(), canReply);
 	}
 
-	private static ReviewResponse.Person person(User user) {
-		return new ReviewResponse.Person(user.getId(), user.getName(), user.isDeactivated());
+	private ReviewResponse.Person person(User user) {
+		return new ReviewResponse.Person(user.getId(), user.getName(), avatars.url(user), user.isDeactivated());
 	}
 }

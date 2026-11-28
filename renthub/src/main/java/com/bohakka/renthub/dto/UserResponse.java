@@ -8,6 +8,7 @@ import com.bohakka.renthub.entity.User;
 public record UserResponse(
 		Long id,
 		String name,
+		String avatarUrl,
 		String email,
 		boolean emailVerified,
 		String phone,
@@ -20,8 +21,9 @@ public record UserResponse(
 		String companyName,
 		String edrpou) {
 
-	public static UserResponse from(User user) {
-		return new UserResponse(user.getId(), user.getName(), user.getEmail(), user.isEmailVerified(), user.getPhone(),
+	/** {@code avatarUrl} comes from {@code AvatarService.url(user)} (D-59). */
+	public static UserResponse from(User user, String avatarUrl) {
+		return new UserResponse(user.getId(), user.getName(), avatarUrl, user.getEmail(), user.isEmailVerified(), user.getPhone(),
 			user.getRole(), user.getCity(), SettlementResponse.from(user.getSettlement()), user.isGeoConsent(), user.isShowOnlineStatus(),
 			user.getOwnerType(), user.getCompanyName(),
 			user.getEdrpou());

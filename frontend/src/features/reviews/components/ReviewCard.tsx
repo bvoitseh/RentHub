@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import { UserAvatar } from '@/components/ui/UserAvatar'
 import { formatDateTime } from '@/features/booking/dates'
 import { ReplyForm } from '@/features/reviews/components/ReplyForm'
 import { Stars } from '@/features/reviews/components/Stars'
@@ -21,6 +22,9 @@ export function ReviewCard({ review: r, title, showListing }: ReviewCardProps) {
     <article className="flex flex-col gap-1 rounded-md border border-slate-200 bg-surface p-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <Stars value={r.rating} />
+        {!title && !r.author.deactivated && (
+          <UserAvatar id={r.author.id} name={r.author.name} avatarUrl={r.author.avatarUrl} size="sm" />
+        )}
         <span className="font-medium text-slate-900">
           {title ?? (r.author.deactivated ? t.deactivated : (
             <Link to={`/users/${r.author.id}`} className="hover:underline">

@@ -1,5 +1,6 @@
 package com.bohakka.renthub.service.impl;
 
+import com.bohakka.renthub.service.AvatarService;
 import com.bohakka.renthub.dto.BookingResponse;
 import com.bohakka.renthub.entity.Booking;
 import com.bohakka.renthub.entity.Equipment;
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Component;
 public class BookingMapper {
 
 	private final EquipmentPhotoRepository photos;
+	private final AvatarService avatars;
 	private final ObjectStorage storage;
 	private final BookingDeadline deadline;
 
@@ -44,8 +46,8 @@ public class BookingMapper {
 			b.getCreatedAt(), b.getDecidedAt(), deadline.respondBy(b), b.getCancelledBy(), b.getCancelReason());
 	}
 
-	private static BookingResponse.Party party(User user) {
-		return new BookingResponse.Party(user.getId(), user.getName(), EquipmentMapper.rating(user),
+	private BookingResponse.Party party(User user) {
+		return new BookingResponse.Party(user.getId(), user.getName(), avatars.url(user), EquipmentMapper.rating(user),
 			user.getReviewCount());
 	}
 }

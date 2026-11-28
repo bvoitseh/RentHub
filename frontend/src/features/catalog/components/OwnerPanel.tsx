@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import { UserAvatar } from '@/components/ui/UserAvatar'
 import { OwnerLabel } from '@/features/catalog/components/OwnerLabel'
 import type { OwnerBadge } from '@/features/catalog/types'
 import { uk } from '@/i18n/uk'
@@ -10,7 +11,10 @@ export function OwnerPanel({ owner }: { owner: OwnerBadge }) {
   return (
     <section className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-surface p-4">
       <h2 className="text-sm font-medium text-slate-500">{t.owner}</h2>
-      <p className="font-semibold text-slate-900">{owner.name}</p>
+      <p className="flex items-center gap-2 font-semibold text-slate-900">
+        <UserAvatar id={owner.id} name={owner.name} avatarUrl={owner.avatarUrl} />
+        {owner.name}
+      </p>
       <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
         <OwnerLabel ownerType={owner.ownerType} companyName={owner.companyName} />
         {owner.city && <span>{owner.city}</span>}

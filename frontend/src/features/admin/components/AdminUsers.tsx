@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
+import { UserAvatar } from '@/components/ui/UserAvatar'
 import { AdminList } from '@/features/admin/components/AdminList'
 import { AdminSearch } from '@/features/admin/components/AdminSearch'
 import { BlockToggle } from '@/features/admin/components/BlockToggle'
@@ -14,6 +15,7 @@ function UserRow({ user: u }: { user: AdminUser }) {
     <li className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-surface p-3 text-sm sm:flex-row sm:items-center">
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="flex flex-wrap items-center gap-2">
+          <UserAvatar id={u.id} name={u.name} avatarUrl={u.avatarUrl} size="sm" />
           <Link to={`/users/${u.id}`} className="font-semibold text-slate-900 hover:text-brand-700">
             {u.name}
           </Link>

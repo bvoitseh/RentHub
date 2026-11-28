@@ -8,6 +8,8 @@ export type OwnerType = 'PRIVATE' | 'COMPANY'
 export interface User {
   id: number
   name: string
+  /** Profile photo (D-59); null = initials. */
+  avatarUrl: string | null
   email: string
   emailVerified: boolean
   phone: string | null

@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { Alert } from '@/components/ui/Alert'
 import { ErrorState } from '@/components/ui/ErrorState'
 import { LoadingState } from '@/components/ui/Spinner'
+import { UserAvatar } from '@/components/ui/UserAvatar'
 import { MessageComposer } from '@/features/chat/components/MessageComposer'
 import { MessageList } from '@/features/chat/components/MessageList'
 import { PresenceLine } from '@/features/chat/components/PresenceLine'
@@ -46,10 +47,15 @@ export function ChatThread({ conversationId, userId, emailVerified, booking }: C
         <Link to="/messages" className="text-sm text-brand-700 hover:underline md:hidden">
           {t.backToList}
         </Link>
-        <Link to={`/users/${other.id}`} className="text-lg font-semibold text-slate-900 hover:text-brand-700">
-          {other.name}
-        </Link>
-        <PresenceLine conversationId={conversationId} other={other} />
+        <div className="flex items-center gap-3">
+          <UserAvatar id={other.id} name={other.name} avatarUrl={other.avatarUrl} online={other.online === true} />
+          <div className="flex min-w-0 flex-col">
+            <Link to={`/users/${other.id}`} className="text-lg font-semibold text-slate-900 hover:text-brand-700">
+              {other.name}
+            </Link>
+            <PresenceLine conversationId={conversationId} other={other} />
+          </div>
+        </div>
         {booking && <p className="text-sm text-slate-600">{t.aboutBooking(booking.title, booking.period)}</p>}
       </header>
       <MessageList conversationId={conversationId} userId={userId} onNewest={onNewest} />

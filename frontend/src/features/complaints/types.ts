@@ -5,8 +5,8 @@ export type ComplaintStatus = 'NEW' | 'RESOLVED' | 'REJECTED'
 
 export interface Complaint {
   id: number
-  author: { id: number; name: string }
-  against: { id: number; name: string }
+  author: { id: number; name: string; avatarUrl: string | null }
+  against: { id: number; name: string; avatarUrl: string | null }
   bookingId: number | null
   equipment: { id: number; title: string } | null
   description: string

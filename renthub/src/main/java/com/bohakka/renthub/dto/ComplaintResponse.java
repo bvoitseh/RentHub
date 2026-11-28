@@ -7,7 +7,7 @@ import java.time.Instant;
 public record ComplaintResponse(Long id, Person author, Person against, Long bookingId, Item equipment,
 		String description, ComplaintStatus status, Instant createdAt, Instant decidedAt) {
 
-	public record Person(Long id, String name) {
+	public record Person(Long id, String name, String avatarUrl) {
 	}
 
 	public record Item(Long id, String title) {
