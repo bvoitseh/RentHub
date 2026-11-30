@@ -56,7 +56,7 @@ docker compose --profile app stop             # stop everything; plain `docker c
 The backend container takes its settings from `.env` but always talks to the compose PostgreSQL, Redis and
 SeaweedFS. `STACK_URL` in `.env` (default `http://localhost`) is the address the site is opened at: it becomes
 `APP_BASE_URL` (chat origin, e-mail links) and `S3_PUBLIC_URL` (`<STACK_URL>/photos`). Run `--build` again after code
-changes. Port 80 is shared with the edge and ngrok setups below — run one at a time.
+changes. Port 80 is shared with the `edge` profile (see "Deploy") — run one profile at a time.
 
 The application needs no environment variables except SMTP credentials for e-mail. Local configuration lives in
 `.env` at the repository root (git-ignored, the single configuration file and the only place for secrets; D-55).
@@ -73,7 +73,7 @@ precedence. Keys it may contain:
 | SMTP | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_AUTH`, `SMTP_STARTTLS` |
 | admin account (FR-2a) | `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` (optional) |
 | rate limits (NFR-14) | `RATE_LIMIT_LOGIN`, `RATE_LIMIT_REGISTRATION`, `RATE_LIMIT_PASSWORD_RESET`, `RATE_LIMIT_RESEND_VERIFICATION` |
-| object storage (FR-4a) | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_PUBLIC_URL` (defaults match docker-compose and `infra/seaweedfs/s3.json`), `S3_CHAT_BUCKET` (private bucket for chat files, default `renthub-chat`; D-57) |
+| object storage (FR-4a) | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_PUBLIC_URL` (defaults match docker-compose, whose SeaweedFS is configured from the same keys), `S3_CHAT_BUCKET` (private bucket for chat files, default `renthub-chat`; D-57) |
 | geocoding (FR-4) | `NOMINATIM_URL`, `NOMINATIM_USER_AGENT` (Nominatim's policy requires an identifying User-Agent with contact info) |
 | recommendations (FR-16, FR-17) | `START_CITY`, `START_CITY_LAT`, `START_CITY_LON` (Lviv), `RECOMMENDATION_RADIUS_KM` (25), `RECOMMENDATION_LIMIT` (12) |
 | reviews (FR-18) | `REVIEW_WINDOW` (default 14d after completion), `REVIEW_REPLY_WINDOW` (14d after publication) |
@@ -95,7 +95,7 @@ user who can both rent and rent out (account type «Приватна особа�
 
 Users chat from a public profile or a booking («Написати»), the «Повідомлення» page lists the conversations. Messages
 arrive live over WebSocket (STOMP at `/ws`; Vite proxies it in dev). Attachments go to the private bucket
-`renthub-chat`, which `s3-init` creates; anonymous read is limited to the photos bucket (`infra/seaweedfs/s3.json`).
+`renthub-chat`, which `s3-init` creates; anonymous read is limited to the photos bucket (`infra/seaweedfs/s3-entrypoint.sh`).
 After pulling this change, restart the storage once so both apply: `docker compose restart s3`, then
 `docker compose up -d --force-recreate s3-init`. Voice messages need microphone access in the browser (HTTPS or
 localhost).
@@ -146,57 +146,68 @@ cd frontend && npm run lint && npm run build  # ESLint (150-line limit per file)
 
 One configuration for everything, no Spring profiles (`docs/DECISIONS.md` D-17): locally the docker-compose
 PostgreSQL (D-54), outgoing e-mail through the `SMTP_*` relay from `.env`. Production is the same application with
-other environment variables (its own PostgreSQL via `DB_*`, INFO logs; D-47), see "Deploy" below.
+other environment variables (INFO logs, optionally an existing PostgreSQL; D-47), see "Deploy" below.
 
 ## Deploy (production)
 
-One server (VPS) with Docker. `docker-compose.prod.yml` runs:
+One server with Docker runs the whole project from `docker-compose.yml` (D-63); the profile picks the front door:
 
-| Service | Image | Role |
-|---|---|---|
-| `frontend` | built from `frontend/Dockerfile` (Node → `nginx:1.28-alpine`) | serves the SPA on port 80, proxies `/api` to the backend and `/photos` (read-only) to SeaweedFS, security headers |
-| `backend` | built from `renthub/Dockerfile` (`eclipse-temurin:25-jre-alpine`, non-root) | Spring Boot; healthcheck on `/actuator/health` (Nginx exposes only this endpoint, status only; D-62) |
-| `redis` | `redis:8.2.11-alpine` | rate limits, e-mail link tokens, geocoding cache |
-| `s3`, `s3-init` | `chrislusf/seaweedfs:4.50` | photo storage with a persistent volume; `s3-init` creates the bucket |
+| Service | Profile | Image | Role |
+|---|---|---|---|
+| `postgres`, `redis`, `s3`, `s3-init` | always | `postgres:18-alpine`, `redis:8.2.11-alpine`, `chrislusf/seaweedfs:4.50` | database; rate limits, tokens, caches; photo and chat-file storage (`s3-init` creates the buckets) |
+| `backend` | `app`, `edge` | built from `renthub/Dockerfile` (`eclipse-temurin:25-jre-alpine`, non-root) | Spring Boot; not published, reached through Nginx |
+| `frontend` | `app` | built from `frontend/Dockerfile` (Node → `nginx:1.28-alpine`) | SPA over HTTP on `HTTP_PORT` (80); proxies `/api`, `/ws`, `/actuator/health` (status only, D-62), `/photos` (read-only) |
+| `edge` | `edge` | the same frontend image | the same over HTTPS on 80/443 (80 redirects), HSTS |
+| `acme`, `duckdns` | `edge` | `neilpang/acme.sh:3.1.5` | Let's Encrypt certificate via DuckDNS DNS-01 (auto-renewed); DuckDNS IP updater |
 
-PostgreSQL is **not** in the compose file: the backend connects to an existing PostgreSQL server (database already
-created). On the first start Flyway creates all tables, so the database's `public` schema must be empty then.
+### HTTPS with DuckDNS (profile `edge`, D-60)
 
-1. Install Docker Engine with the Compose plugin; clone the repository (e.g. to `/opt/renthub`).
-2. Create `.env` in the repository root (git-ignored, never commit it; the server's own copy, with production values —
-   the local `.env` lists them in its "Production" block):
+Needs a **public IP** — the router's WAN address must equal the one `curl ifconfig.me` shows; behind the provider's
+CGNAT (a WAN address in `100.64.0.0/10`) nothing from the internet reaches the machine — and TCP **80** and **443**
+forwarded to it (on Windows also allowed in the firewall:
+`New-NetFirewallRule -DisplayName "RentHub HTTP/HTTPS" -Direction Inbound -Protocol TCP -LocalPort 80,443 -Action Allow`).
+
+1. Install Docker with the Compose plugin and clone the repository (e.g. to `/opt/renthub`).
+2. Sign in at https://www.duckdns.org, create a subdomain and copy the token.
+3. Create `.env` in the repository root (git-ignored, never commit it):
 
    ```properties
-   DB_URL=jdbc:postgresql://host.docker.internal:5432/renthub
-   DB_USERNAME=renthub_user
-   DB_PASSWORD=...
-   APP_BASE_URL=http://your-domain
-   S3_PUBLIC_URL=http://your-domain/photos
+   STACK_URL=https://myrenthub.duckdns.org   # becomes APP_BASE_URL and S3_PUBLIC_URL (<STACK_URL>/photos)
+   DOMAIN=myrenthub.duckdns.org
+   DUCKDNS_TOKEN=...
+   SESSION_COOKIE_SECURE=true
    S3_ACCESS_KEY=...            # any random values; SeaweedFS is configured from them
    S3_SECRET_KEY=...
+   S3_SEED_PHOTOS=false         # no demo photos in production
    ADMIN_EMAIL=...              # the preset administrator (FR-2a)
    ADMIN_PASSWORD=...
    SMTP_HOST=...                # SMTP relay; SMTP_PORT, SMTP_USERNAME, SMTP_PASSWORD, SMTP_AUTH, SMTP_STARTTLS
    NOMINATIM_USER_AGENT=RentHub/1.0 (contact e-mail)
-   PG_CONTAINER=...             # for backups: PostgreSQL container, database and role
+   PG_CONTAINER=renthub-postgres   # for backups: PostgreSQL container, database and role
    PG_DB=renthub
-   PG_USER=...
+   PG_USER=renthub
    ```
 
-   Optional: `HTTP_PORT` (default 80), `LOG_LEVEL` (INFO), `S3_BUCKET`, `CSP_IMG_SRC_EXTRA` (origin of an external S3
-   provider's public URL, added to the Content-Security-Policy), `BACKUP_DIR` (`./backups`), `RETENTION_DAYS` (14) and
-   every key from the configuration table above.
-3. Point the backend at PostgreSQL, one of:
-   - **PostgreSQL published on the host** (e.g. a container started with `-p 5432:5432`): keep
-     `DB_URL=jdbc:postgresql://host.docker.internal:5432/<db>`; the compose file maps `host.docker.internal` to the host
-     (`extra_hosts: host-gateway`). On Linux PostgreSQL must listen on the Docker bridge address too and `pg_hba.conf`
-     must allow the Docker subnet.
-   - **PostgreSQL container on a Docker network:** set `PG_NETWORK=<network name>` and
-     `DB_URL=jdbc:postgresql://<postgres container name>:5432/<db>`, then add the override file to every command:
-     `-f docker-compose.prod.yml -f docker-compose.prod.pgnet.yml`.
-4. Start: `docker compose -f docker-compose.prod.yml up -d --build` (Compose reads `.env` itself), then check
-   `docker compose -f docker-compose.prod.yml ps` (backend `healthy`) and open `http://your-domain`.
-5. Update: `git pull`, then the same `up -d --build`; Flyway applies new migrations on start.
+   The database is the compose `postgres` (bound to `127.0.0.1:5433` only). To use an existing PostgreSQL server
+   instead (D-47), set `STACK_DB_URL=jdbc:postgresql://host.docker.internal:5432/<db>`, `STACK_DB_USERNAME` and
+   `STACK_DB_PASSWORD` (`host.docker.internal` is the host; on Linux PostgreSQL must listen on the Docker bridge address
+   and `pg_hba.conf` must allow the Docker subnet). Flyway creates the tables on the first start, so the `public`
+   schema must be empty then. Optional: `LOG_LEVEL` (INFO), `S3_BUCKET`, `CSP_IMG_SRC_EXTRA`, `BACKUP_DIR`,
+   `RETENTION_DAYS` and every key from the configuration table above.
+4. Issue the certificate once (the `acme` daemon renews it later):
+
+   ```bash
+   docker compose --profile edge run --rm acme --issue --dns dns_duckdns -d myrenthub.duckdns.org --server letsencrypt --dnssleep 60
+   docker compose --profile edge run --rm acme --install-cert -d myrenthub.duckdns.org --ecc --key-file /certs/privkey.pem --fullchain-file /certs/fullchain.pem
+   ```
+
+5. Start: `docker compose --profile edge up -d --build`, check `docker compose --profile edge ps` (backend `healthy`)
+   and open the site from outside the network (e.g. a phone on mobile data; many routers cannot reach their own
+   public address from inside). Stop: `docker compose --profile edge stop`.
+6. Update: `git pull`, then the same `up -d --build`; Flyway applies new migrations on start.
+
+Without a domain and certificate, `docker compose --profile app up -d --build` serves the same stack over plain HTTP
+(`STACK_URL=http://<host>`, `SESSION_COOKIE_SECURE=false`).
 
 ### Backups and restore (NFR-2)
 
@@ -218,74 +229,6 @@ docker exec <pg container> psql -U <role> -d renthub_restore -c "select count(*)
 
 To put it into service, stop the stack, point `DB_URL` at `renthub_restore` (or rename the databases while the
 stack is stopped) and start it again.
-
-### Enabling HTTPS
-
-`docker-compose.prod.yml` still serves plain HTTP (D-47). The HTTPS server block exists as
-`infra/nginx/renthub-https.conf.template` and is used by the edge setup below; both share the routes and headers in
-`infra/nginx/renthub-locations.inc.template`.
-
-### Public HTTPS from this machine (DuckDNS, D-60)
-
-Publishes the site at `https://<name>.duckdns.org` while Spring Boot runs locally (`bootRun`) — no VPS and no tunnel.
-`docker-compose.edge.yml` runs Nginx with the built SPA (proxying `/api`, `/ws`, `/photos` to the host), an acme.sh
-daemon (Let's Encrypt certificate via the DuckDNS DNS-01 challenge, renewed automatically) and a DuckDNS IP updater.
-
-Requires a public IP on the router (no CGNAT: the router's WAN address equals the address shown by `curl ifconfig.me`).
-
-1. Sign in at https://www.duckdns.org, create a subdomain and copy the token (a secret: only into `.env`).
-2. On the router reserve the machine's LAN address in DHCP and forward TCP **80** and **443** to it. On Windows allow
-   them in the firewall (PowerShell as administrator):
-   `New-NetFirewallRule -DisplayName "RentHub HTTP/HTTPS" -Direction Inbound -Protocol TCP -LocalPort 80,443 -Action Allow`
-3. Add to `.env`:
-
-   ```properties
-   DOMAIN=myrenthub.duckdns.org
-   DUCKDNS_TOKEN=...
-   APP_BASE_URL=https://myrenthub.duckdns.org
-   S3_PUBLIC_URL=https://myrenthub.duckdns.org/photos
-   SESSION_COOKIE_SECURE=true
-   ```
-
-   `APP_BASE_URL` is the only origin the chat WebSocket accepts and the base of e-mail links, so while it points at the
-   domain the chat works there and not on `http://localhost:5173`; set it back for local development.
-4. Start the local services and the backend as in "Run locally" (`docker compose up -d`, then `bootRun`).
-5. Issue the certificate once (the daemon renews it later):
-
-   ```bash
-   docker compose -f docker-compose.edge.yml run --rm acme --issue --dns dns_duckdns -d myrenthub.duckdns.org --server letsencrypt --dnssleep 60
-   docker compose -f docker-compose.edge.yml run --rm acme --install-cert -d myrenthub.duckdns.org --ecc --key-file /certs/privkey.pem --fullchain-file /certs/fullchain.pem
-   ```
-
-6. Start: `docker compose -f docker-compose.edge.yml up -d --build`. Open the site from a phone on mobile data (many
-   routers cannot reach their own public address from inside the network). Run the same command after frontend
-   changes; stop with `docker compose -f docker-compose.edge.yml stop`.
-
-While the machine sleeps or the backend is stopped the site answers 502. Do not run it together with
-`docker-compose.prod.yml` (both publish port 80).
-
-### Public HTTPS through ngrok (D-61)
-
-The same, without any router or firewall changes: the ngrok agent connects out and serves
-`https://<your-domain>.ngrok-free.app` (ngrok's free static domain; the agent is free but not open source).
-`docker-compose.ngrok.yml` runs Nginx with the built SPA (no published port) and the agent.
-
-1. In the ngrok dashboard copy the authtoken and the static domain.
-2. In `.env`:
-
-   ```properties
-   NGROK_AUTHTOKEN=...
-   NGROK_DOMAIN=truly-concise-rabbit.ngrok-free.app
-   APP_BASE_URL=https://truly-concise-rabbit.ngrok-free.app
-   S3_PUBLIC_URL=https://truly-concise-rabbit.ngrok-free.app/photos
-   SESSION_COOKIE_SECURE=true
-   ```
-
-3. Start the local services and the backend (restart `bootRun` after changing `.env`), then
-   `docker compose -f docker-compose.ngrok.yml up -d --build`; stop with `docker compose -f docker-compose.ngrok.yml stop`.
-
-The free plan shows an ngrok warning page on the first visit from a browser («Visit Site» once). Run either this or the
-DuckDNS edge, not both: `APP_BASE_URL` can name only one public address.
 
 ## Git workflow
 

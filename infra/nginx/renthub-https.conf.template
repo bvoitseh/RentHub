@@ -1,4 +1,4 @@
-# RentHub behind Nginx over HTTPS (NFR-4, D-60), used by docker-compose.edge.yml. Rendered by the nginx image from
+# RentHub behind Nginx over HTTPS (NFR-4, D-60), the edge service of docker-compose.yml (profile edge). Rendered by the nginx image from
 # /etc/nginx/templates at start-up; ${DOMAIN} comes from the container environment. The certificate is issued and
 # renewed by the acme service (Let's Encrypt, DNS-01 through DuckDNS) into the shared certs volume; the container
 # reloads Nginx every 6 hours to pick up a renewed one. Routes and headers: renthub-locations.inc.template.
