@@ -140,7 +140,7 @@ One server (VPS) with Docker. `docker-compose.prod.yml` runs:
 | Service | Image | Role |
 |---|---|---|
 | `frontend` | built from `frontend/Dockerfile` (Node → `nginx:1.28-alpine`) | serves the SPA on port 80, proxies `/api` to the backend and `/photos` (read-only) to SeaweedFS, security headers |
-| `backend` | built from `renthub/Dockerfile` (`eclipse-temurin:25-jre-alpine`, non-root) | Spring Boot; healthcheck on `/actuator/health` (not exposed through Nginx) |
+| `backend` | built from `renthub/Dockerfile` (`eclipse-temurin:25-jre-alpine`, non-root) | Spring Boot; healthcheck on `/actuator/health` (Nginx exposes only this endpoint, status only; D-62) |
 | `redis` | `redis:8.2.11-alpine` | rate limits, e-mail link tokens, geocoding cache |
 | `s3`, `s3-init` | `chrislusf/seaweedfs:4.50` | photo storage with a persistent volume; `s3-init` creates the bucket |
 

@@ -45,7 +45,16 @@ location /ws {
     proxy_read_timeout 1h;
 }
 
-# Actuator stays internal (the container healthcheck calls it directly); only health is exposed anyway.
+# The footer's server-status indicator reads the overall health (status only: show-details is never, D-62).
+location = /actuator/health {
+    limit_except GET HEAD { deny all; }
+    proxy_pass http://${BACKEND_UPSTREAM};
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $forwarded_proto;
+}
+
+# The rest of Actuator stays internal.
 location /actuator/ {
     return 404;
 }
