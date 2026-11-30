@@ -637,3 +637,11 @@ expects the address to follow the pin. **Decision:**
   which the HTTP and HTTPS server blocks set to `$scheme`.
 - Only one public address at a time: `APP_BASE_URL` names it (WebSocket origin, e-mail links). The DuckDNS edge stays
   available for when the ports are forwarded.
+
+## D-62 Nginx exposes `/actuator/health` for the footer status indicator (2026-11-30)
+
+**Concerns:** NFR-2. **Problem:** the footer's server-status indicator calls `/actuator/health`, but every Nginx
+setup returned 404 for `/actuator/`, so behind Nginx the indicator always showed «сервер недоступний».
+**Decision:** an exact-match `location = /actuator/health` (GET/HEAD only) proxies to Spring Boot; every other
+Actuator path still answers 404. The response carries the overall status only (`show-details: never`), so nothing
+internal is disclosed.
