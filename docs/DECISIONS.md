@@ -645,3 +645,18 @@ setup returned 404 for `/actuator/`, so behind Nginx the indicator always showed
 **Decision:** an exact-match `location = /actuator/health` (GET/HEAD only) proxies to Spring Boot; every other
 Actuator path still answers 404. The response carries the overall status only (`show-details: never`), so nothing
 internal is disclosed.
+
+## D-63 The whole project from one compose file (profile `app`) (2026-11-30)
+
+**Concerns:** NFR-2, D-55. **Request (author's):** one Docker file that runs everything. **Decisions:**
+- `docker-compose.yml` keeps the development services (PostgreSQL, Redis, SeaweedFS, `s3-init`) and gains `backend`
+  and `frontend` under the Compose profile `app`: `docker compose --profile app up -d --build` runs the whole project
+  on `http://localhost`, while a plain `docker compose up -d` still starts only the services for `bootRun` + Vite.
+  A profile rather than a second file keeps one file, and rather than always-on services it keeps the backend
+  container from clashing with `bootRun` (and from running the scheduled jobs twice on one database).
+- The backend reads `.env` but its connection settings are fixed to the compose services (`postgres:5432` with the
+  local `renthub` credentials, `redis`, `http://s3:8333`); it is not published on the host. The public address is
+  `STACK_URL` (default `http://localhost`), turned into `APP_BASE_URL` and `S3_PUBLIC_URL`, so the `.env` values used
+  by `bootRun` stay untouched. The frontend reuses the HTTP Nginx templates with `backend:8080` / `s3:8333`.
+- One container per process (images `renthub-backend`, `renthub-frontend`); a single all-in-one image was rejected.
+  `docker-compose.prod.yml`, `.edge.yml` and `.ngrok.yml` stay for their own setups.

@@ -1,6 +1,12 @@
-# Local infrastructure: PostgreSQL (the database), Redis (rate limits, e-mail link tokens, geocoding cache) and
-# SeaweedFS as S3-compatible object storage (listing photos); all required by the backend. E-mail goes to a real SMTP relay.
-# Usage: docker compose up -d postgres redis s3 s3-init
+# The whole project in one file (D-63). Settings come from the repository-root .env (D-55).
+#
+#   docker compose up -d                       infrastructure only, for development with bootRun + Vite:
+#                                              PostgreSQL, Redis (rate limits, e-mail link tokens, geocoding cache) and
+#                                              SeaweedFS as S3-compatible object storage (listing photos, chat files)
+#   docker compose --profile app up -d --build everything: the above + the backend and the frontend (Nginx) on
+#                                              http://localhost (HTTP_PORT); stop with --profile app stop
+#
+# E-mail goes to the SMTP relay from .env.
 services:
   # PostgreSQL (PostgreSQL License), the only database (D-54). Local development credentials only.
   postgres:
@@ -59,6 +65,55 @@ services:
       - ./infra/seaweedfs/create-bucket.sh:/create-bucket.sh:ro
       - ./infra/seed/photos:/seed-photos:ro
     entrypoint: ["/bin/sh", "/create-bucket.sh"]
+
+  # Profile "app": Spring Boot from renthub/Dockerfile, wired to the services above. Not published on the host (Nginx
+  # proxies to it), so it never clashes with bootRun on :8080. The rest of the configuration comes from .env;
+  # STACK_URL is the address the site is opened at (WebSocket origin, e-mail links, photo URLs).
+  backend:
+    profiles: [app]
+    build: ./renthub
+    image: renthub-backend
+    container_name: renthub-app-backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/renthub
+      DB_USERNAME: renthub
+      DB_PASSWORD: renthub
+      REDIS_HOST: redis
+      S3_ENDPOINT: http://s3:8333
+      APP_BASE_URL: ${STACK_URL:-http://localhost}
+      S3_PUBLIC_URL: ${STACK_URL:-http://localhost}/photos
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      s3-init:
+        condition: service_completed_successfully
+
+  # Profile "app": the built SPA on Nginx, proxying /api, /ws, /actuator/health and /photos (read-only).
+  frontend:
+    profiles: [app]
+    build: ./frontend
+    image: renthub-frontend
+    container_name: renthub-app-frontend
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    environment:
+      BACKEND_UPSTREAM: backend:8080
+      S3_UPSTREAM: s3:8333
+      S3_BUCKET: ${S3_BUCKET:-renthub-photos}
+      CSP_IMG_SRC_EXTRA: ${CSP_IMG_SRC_EXTRA:-}
+      NGINX_ENVSUBST_FILTER: "^(BACKEND_UPSTREAM|S3_UPSTREAM|S3_BUCKET|CSP_IMG_SRC_EXTRA)$$"
+    volumes:
+      - ./infra/nginx/renthub.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./infra/nginx/renthub-locations.inc.template:/etc/nginx/templates/renthub-locations.inc.template:ro
+    depends_on:
+      backend:
+        condition: service_healthy
 
 volumes:
   postgres-data:

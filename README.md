@@ -43,6 +43,21 @@ Useful dev URLs:
 | http://localhost:8080/actuator/health | health endpoint |
 | `localhost:5433` | PostgreSQL (database `renthub`, user `renthub`, password `renthub`; any SQL client or `docker exec -it renthub-postgres psql -U renthub`) |
 
+### Everything in Docker (D-63)
+
+The same `docker-compose.yml` runs the whole project — PostgreSQL, Redis, SeaweedFS, the backend and the frontend on
+Nginx — with one command (stop `bootRun` first: both would run the scheduled jobs on the same database):
+
+```bash
+docker compose --profile app up -d --build    # http://localhost  (HTTP_PORT in .env to change the port)
+docker compose --profile app stop             # stop everything; plain `docker compose up -d` starts only the services
+```
+
+The backend container takes its settings from `.env` but always talks to the compose PostgreSQL, Redis and
+SeaweedFS. `STACK_URL` in `.env` (default `http://localhost`) is the address the site is opened at: it becomes
+`APP_BASE_URL` (chat origin, e-mail links) and `S3_PUBLIC_URL` (`<STACK_URL>/photos`). Run `--build` again after code
+changes. Port 80 is shared with the edge and ngrok setups below — run one at a time.
+
 The application needs no environment variables except SMTP credentials for e-mail. Local configuration lives in
 `.env` at the repository root (git-ignored, the single configuration file and the only place for secrets; D-55).
 Spring Boot imports it itself
