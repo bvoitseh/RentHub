@@ -8,6 +8,10 @@ map $scheme $hsts {
     default "";
 }
 
+map $scheme $forwarded_proto {
+    default $scheme;
+}
+
 server {
     listen 80;
     server_name _;

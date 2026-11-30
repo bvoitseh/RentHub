@@ -8,6 +8,10 @@ map $scheme $hsts {
     default "";
 }
 
+map $scheme $forwarded_proto {
+    default $scheme;
+}
+
 # Plain HTTP only redirects.
 server {
     listen 80;

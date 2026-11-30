@@ -621,3 +621,19 @@ expects the address to follow the pin. **Decision:**
   HTTP/2, and sends HSTS through a `$hsts` map (empty, hence omitted, over HTTP).
 - **Origin:** the WebSocket accepts only `APP_BASE_URL`, so the author switches `APP_BASE_URL` (and `S3_PUBLIC_URL`,
   `SESSION_COOKIE_SECURE=true`) to the domain while publishing; no backend change.
+
+## D-61 Public HTTPS through an ngrok tunnel (2026-11-30)
+
+**Concerns:** NFR-4, D-60, CLAUDE.md §1.5. **Decisions (author's):**
+- **Why:** publishing from the author's machine without touching the router (D-60 needs ports 80/443 forwarded; the
+  router showed no UPnP). The author already has the free ngrok static domain `truly-concise-rabbit.ngrok-free.app`
+  and chose ngrok although its agent and service are not open source (free plan, no payment details).
+- **`docker-compose.ngrok.yml`** (project `renthub-tunnel`): Nginx from the frontend image without a published port
+  and the `ngrok/ngrok:3.39.13-alpine` agent forwarding `https://NGROK_DOMAIN` to it; settings `NGROK_AUTHTOKEN`,
+  `NGROK_DOMAIN` in `.env`. The site stays same-origin, so the session, CSRF and chat work unchanged.
+- **`renthub-tunnel.conf.template`:** HTTP only and no redirect (ngrok terminates TLS; a redirect would loop); the
+  visitor's scheme comes from ngrok's `X-Forwarded-Proto` (the port is reachable only from the compose network) and
+  is passed on to Spring Boot, and HSTS is sent only for HTTPS. The shared include now forwards `$forwarded_proto`,
+  which the HTTP and HTTPS server blocks set to `$scheme`.
+- Only one public address at a time: `APP_BASE_URL` names it (WebSocket origin, e-mail links). The DuckDNS edge stays
+  available for when the ports are forwarded.

@@ -249,6 +249,29 @@ Requires a public IP on the router (no CGNAT: the router's WAN address equals th
 While the machine sleeps or the backend is stopped the site answers 502. Do not run it together with
 `docker-compose.prod.yml` (both publish port 80).
 
+### Public HTTPS through ngrok (D-61)
+
+The same, without any router or firewall changes: the ngrok agent connects out and serves
+`https://<your-domain>.ngrok-free.app` (ngrok's free static domain; the agent is free but not open source).
+`docker-compose.ngrok.yml` runs Nginx with the built SPA (no published port) and the agent.
+
+1. In the ngrok dashboard copy the authtoken and the static domain.
+2. In `.env`:
+
+   ```properties
+   NGROK_AUTHTOKEN=...
+   NGROK_DOMAIN=truly-concise-rabbit.ngrok-free.app
+   APP_BASE_URL=https://truly-concise-rabbit.ngrok-free.app
+   S3_PUBLIC_URL=https://truly-concise-rabbit.ngrok-free.app/photos
+   SESSION_COOKIE_SECURE=true
+   ```
+
+3. Start the local services and the backend (restart `bootRun` after changing `.env`), then
+   `docker compose -f docker-compose.ngrok.yml up -d --build`; stop with `docker compose -f docker-compose.ngrok.yml stop`.
+
+The free plan shows an ngrok warning page on the first visit from a browser («Visit Site» once). Run either this or the
+DuckDNS edge, not both: `APP_BASE_URL` can name only one public address.
+
 ## Git workflow
 
 `main` (releases) ← `develop` (integration) ← `feature/<name>`. Conventional Commits with FR/NFR references.

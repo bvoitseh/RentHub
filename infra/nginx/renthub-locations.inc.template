@@ -4,7 +4,7 @@
 #   BACKEND_UPSTREAM  host:port of Spring Boot  (prod compose: backend:8080; edge compose: host.docker.internal:8080)
 #   S3_UPSTREAM       host:port of SeaweedFS    (prod compose: s3:8333;      edge compose: host.docker.internal:8333)
 #   S3_BUCKET, CSP_IMG_SRC_EXTRA
-# $hsts is defined by the including file (empty over HTTP, so Nginx then omits the header).
+# $hsts and $forwarded_proto are defined by the including file ($hsts empty over HTTP, so Nginx then omits it).
 
 server_tokens off;
 
@@ -27,7 +27,7 @@ location /api/ {
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Proto $forwarded_proto;
     proxy_read_timeout 60s;
 }
 
@@ -41,7 +41,7 @@ location /ws {
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Proto $forwarded_proto;
     proxy_read_timeout 1h;
 }
 
