@@ -48,3 +48,7 @@ infra/osm/cache/
 
 # Python bytecode (infra scripts)
 __pycache__/
+
+# Personal start scripts (start-local, start-duck: .ps1 and their .bat launchers)
+start-*.ps1
+start-*.bat

@@ -622,7 +622,7 @@ expects the address to follow the pin. **Decision:**
 - **Origin:** the WebSocket accepts only `APP_BASE_URL`, so the author switches `APP_BASE_URL` (and `S3_PUBLIC_URL`,
   `SESSION_COOKIE_SECURE=true`) to the domain while publishing; no backend change.
 
-## D-61 Public HTTPS through an ngrok tunnel (2026-11-30)
+## D-61 Public HTTPS through an ngrok tunnel (2026-11-30) — superseded by D-63 (ngrok removed)
 
 **Concerns:** NFR-4, D-60, CLAUDE.md §1.5. **Decisions (author's):**
 - **Why:** publishing from the author's machine without touching the router (D-60 needs ports 80/443 forwarded; the
@@ -645,3 +645,24 @@ setup returned 404 for `/actuator/`, so behind Nginx the indicator always showed
 **Decision:** an exact-match `location = /actuator/health` (GET/HEAD only) proxies to Spring Boot; every other
 Actuator path still answers 404. The response carries the overall status only (`show-details: never`), so nothing
 internal is disclosed.
+
+## D-63 The whole project from one Compose file with profiles (2026-11-30)
+
+**Concerns:** NFR-2, NFR-4, D-47, D-55, D-60, D-61. **Request (author's):** a single Docker Compose file for the whole
+project instead of five, ngrok dropped (DuckDNS is the public address). **Decisions:**
+- `docker-compose.yml` is the only Compose file. Always on: `postgres`, `redis`, `s3`, `s3-init` (what `bootRun` +
+  Vite need; host ports bound to `127.0.0.1`). Profile `app`: `backend` + `frontend` (Nginx over HTTP on `HTTP_PORT`).
+  Profile `edge`: `backend` + `edge` (HTTPS Nginx, D-60) + `acme` + `duckdns`. One profile at a time (both use port 80).
+  Profiles keep the backend container from clashing with `bootRun` and from running the scheduled jobs twice.
+- `docker-compose.prod.yml`, `.prod.pgnet.yml`, `.edge.yml` and `.ngrok.yml` are deleted. **ngrok is removed**
+  (D-61 superseded): its service, profile and `renthub-tunnel.conf.template`; `renthub.conf.template` is plain HTTP
+  again. The `NGROK_*` keys in `.env` are unused.
+- The backend reads `.env`, but its connections are fixed to the compose services; the database can still be an
+  existing server (D-47) through `STACK_DB_URL` / `STACK_DB_USERNAME` / `STACK_DB_PASSWORD` (`host.docker.internal`
+  reaches the host). The external Docker network override (`PG_NETWORK`) is dropped. `STACK_URL` (default
+  `http://localhost`) is the public address, turned into `APP_BASE_URL` and `<STACK_URL>/photos`, so the `.env`
+  values used by `bootRun` stay untouched.
+- One SeaweedFS definition for every setup: identities generated from `S3_ACCESS_KEY` / `S3_SECRET_KEY` by
+  `infra/seaweedfs/s3-entrypoint.sh` (formerly `prod-entrypoint.sh`; the static `s3.json` is deleted).
+  `S3_SEED_PHOTOS=false` skips the demo photos in production.
+- One container per process; a single all-in-one image was rejected.

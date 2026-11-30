@@ -1,17 +1,29 @@
-# Local infrastructure: PostgreSQL (the database), Redis (rate limits, e-mail link tokens, geocoding cache) and
-# SeaweedFS as S3-compatible object storage (listing photos); all required by the backend. E-mail goes to a real SMTP relay.
-# Usage: docker compose up -d postgres redis s3 s3-init
+# RentHub — the whole project in one Compose file (D-63). Settings and secrets come from the repository-root .env
+# (git-ignored, D-55). Profiles choose what runs on top of the always-on services:
+#
+#   docker compose up -d                          services only, for development with bootRun + Vite:
+#                                                 PostgreSQL, Redis, SeaweedFS (S3) and its bucket job
+#   docker compose --profile app up -d --build    + backend and frontend (Nginx) on http://localhost
+#   docker compose --profile edge up -d --build   + backend, HTTPS Nginx, acme.sh and DuckDNS: https://DOMAIN (D-60)
+#   docker compose --profile <name> stop          stop (a plain `stop` leaves profile services running)
+#
+# Use one profile at a time (app and edge both publish port 80). STACK_URL is the address the site is opened at.
+# Images: postgres (PostgreSQL License), redis (RSALv2/SSPLv1/AGPLv3), chrislusf/seaweedfs (Apache-2.0),
+# eclipse-temurin (GPLv2+CE), nginx (BSD-2-Clause), neilpang/acme.sh (GPL-3.0).
+
 services:
-  # PostgreSQL (PostgreSQL License), the only database (D-54). Local development credentials only.
+  # PostgreSQL, the only database (D-54). Local credentials; in production the backend may use an existing server
+  # instead (STACK_DB_URL, D-47). Bound to localhost only.
   postgres:
     image: postgres:18-alpine
     container_name: renthub-postgres
+    restart: unless-stopped
     environment:
       POSTGRES_DB: renthub
       POSTGRES_USER: renthub
       POSTGRES_PASSWORD: renthub
     ports:
-      - "5433:5432"   # host port 5433, so a PostgreSQL already installed on 5432 does not clash
+      - "127.0.0.1:5433:5432"   # host port 5433, so a PostgreSQL already installed on 5432 does not clash
     volumes:
       - postgres-data:/var/lib/postgresql
     healthcheck:
@@ -20,12 +32,14 @@ services:
       timeout: 5s
       retries: 5
 
+  # Rate limits, e-mail link tokens, geocoding cache.
   redis:
     image: redis:8.2.11-alpine
     container_name: renthub-redis
+    restart: unless-stopped
     command: redis-server --save 60 1 --appendonly no
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis-data:/data
     healthcheck:
@@ -34,19 +48,24 @@ services:
       timeout: 5s
       retries: 5
 
-  # S3-compatible object storage for listing photos (FR-4a): SeaweedFS, Apache-2.0 (DECISIONS.md D-33).
-  # Credentials and anonymous read access are defined in infra/seaweedfs/s3.json (local development only).
+  # S3-compatible storage for listing photos (FR-4a, D-33) and chat files (D-57). Identities are generated from
+  # S3_ACCESS_KEY / S3_SECRET_KEY; anonymous users may only read the photos bucket.
   s3:
     image: chrislusf/seaweedfs:4.50
     container_name: renthub-s3
-    command: server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/s3-entrypoint.sh"]
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-renthub}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-renthub-local-secret}
+      S3_BUCKET: ${S3_BUCKET:-renthub-photos}
     ports:
-      - "8333:8333"   # S3 API; photos are publicly readable at http://localhost:8333/renthub-photos/<key>
+      - "127.0.0.1:8333:8333"   # for bootRun; photos are readable at http://localhost:8333/renthub-photos/<key>
     volumes:
       - s3-data:/data
-      - ./infra/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+      - ./infra/seaweedfs/s3-entrypoint.sh:/s3-entrypoint.sh:ro
 
-  # One-shot job: creates the photos bucket and uploads the demo photos (safe to re-run; retries until the server is up).
+  # One-shot job: creates both buckets and uploads the demo photos unless S3_SEED_PHOTOS=false (safe to re-run).
   s3-init:
     image: chrislusf/seaweedfs:4.50
     container_name: renthub-s3-init
@@ -55,12 +74,119 @@ services:
     environment:
       S3_BUCKET: ${S3_BUCKET:-renthub-photos}
       S3_CHAT_BUCKET: ${S3_CHAT_BUCKET:-renthub-chat}
+      S3_SEED_PHOTOS: ${S3_SEED_PHOTOS:-true}
     volumes:
       - ./infra/seaweedfs/create-bucket.sh:/create-bucket.sh:ro
       - ./infra/seed/photos:/seed-photos:ro
     entrypoint: ["/bin/sh", "/create-bucket.sh"]
 
+  # Spring Boot (renthub/Dockerfile). Reads .env, but talks to the services above; the database can be an existing
+  # server instead (STACK_DB_URL / STACK_DB_USERNAME / STACK_DB_PASSWORD; host.docker.internal reaches the host).
+  # Not published on the host, so it never clashes with bootRun on :8080 — stop bootRun while it runs (same jobs).
+  backend:
+    profiles: [app, edge]
+    build: ./renthub
+    image: renthub-backend
+    container_name: renthub-backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_URL: ${STACK_DB_URL:-jdbc:postgresql://postgres:5432/renthub}
+      DB_USERNAME: ${STACK_DB_USERNAME:-renthub}
+      DB_PASSWORD: ${STACK_DB_PASSWORD:-renthub}
+      REDIS_HOST: redis
+      S3_ENDPOINT: http://s3:8333
+      APP_BASE_URL: ${STACK_URL:-http://localhost}
+      S3_PUBLIC_URL: ${STACK_URL:-http://localhost}/photos
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      s3-init:
+        condition: service_completed_successfully
+
+  # The built SPA on Nginx over HTTP, proxying /api, /ws and /photos (read-only).
+  frontend:
+    profiles: [app]
+    build: ./frontend
+    image: renthub-frontend
+    container_name: renthub-frontend
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    environment: &nginx-env
+      BACKEND_UPSTREAM: backend:8080
+      S3_UPSTREAM: s3:8333
+      S3_BUCKET: ${S3_BUCKET:-renthub-photos}
+      CSP_IMG_SRC_EXTRA: ${CSP_IMG_SRC_EXTRA:-}
+      NGINX_ENVSUBST_FILTER: "^(DOMAIN|BACKEND_UPSTREAM|S3_UPSTREAM|S3_BUCKET|CSP_IMG_SRC_EXTRA)$$"
+    volumes:
+      - ./infra/nginx/renthub.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./infra/nginx/renthub-locations.inc.template:/etc/nginx/templates/renthub-locations.inc.template:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # HTTPS Nginx for a public IP (D-60): redirects 80 -> 443, serves the SPA, proxies like the frontend. Reloads every
+  # 6 hours so a renewed certificate is picked up. Needs DOMAIN and a certificate (README, first issue).
+  edge:
+    profiles: [edge]
+    build: ./frontend
+    image: renthub-frontend
+    container_name: renthub-edge
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      <<: *nginx-env
+      DOMAIN: ${DOMAIN:-}
+    command:
+      - /bin/sh
+      - -c
+      - (while :; do sleep 6h; nginx -s reload; done) & exec /docker-entrypoint.sh nginx -g 'daemon off;'
+    volumes:
+      - ./infra/nginx/renthub-https.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./infra/nginx/renthub-locations.inc.template:/etc/nginx/templates/renthub-locations.inc.template:ro
+      - certs:/etc/nginx/certs:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # Let's Encrypt certificate for DOMAIN via the DuckDNS DNS-01 challenge; the daemon renews it into the certs volume.
+  acme:
+    profiles: [edge]
+    image: neilpang/acme.sh:3.1.5
+    container_name: renthub-acme
+    restart: unless-stopped
+    command: daemon
+    environment:
+      DuckDNS_Token: ${DUCKDNS_TOKEN:-}
+    volumes:
+      - acme-data:/acme.sh
+      - certs:/certs
+
+  # Keeps the DuckDNS record on the current public IP (every 5 minutes; logs OK or KO, never the token).
+  duckdns:
+    profiles: [edge]
+    image: neilpang/acme.sh:3.1.5
+    container_name: renthub-duckdns
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:-}
+      DUCKDNS_TOKEN: ${DUCKDNS_TOKEN:-}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - while :; do curl -sS "https://www.duckdns.org/update?domains=$${DOMAIN%%.*}&token=$${DUCKDNS_TOKEN}&ip="; echo; sleep 300; done
+
 volumes:
   postgres-data:
   redis-data:
   s3-data:
+  acme-data:
+  certs:

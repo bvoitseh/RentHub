@@ -18,8 +18,9 @@ create() {
 }
 create "$photos" || exit 1
 create "$chat" || exit 1
-# Placeholder photos referenced by infra/seed/demo-data.sql (overwritten on every run, harmless).
-if ls /seed-photos/*.png >/dev/null 2>&1; then
+# Placeholder photos referenced by infra/seed/demo-data.sql (overwritten on every run, harmless); production sets
+# S3_SEED_PHOTOS=false.
+if [ "${S3_SEED_PHOTOS:-true}" = "true" ] && ls /seed-photos/*.png >/dev/null 2>&1; then
   weed filer.copy /seed-photos/*.png "http://s3:8888/buckets/$photos/seed/" >/dev/null
   echo "demo photos uploaded to $photos/seed/"
 fi

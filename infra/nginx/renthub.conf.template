@@ -1,7 +1,6 @@
-# RentHub behind Nginx over plain HTTP (docker-compose.prod.yml, D-47). Rendered by the nginx image from
-# /etc/nginx/templates at start-up: ${VAR} values come from the container environment; Nginx's own $variables are left
-# untouched. The routes and headers live in renthub-locations.inc.template; the HTTPS variant is
-# renthub-https.conf.template (used by docker-compose.edge.yml, D-60).
+# RentHub over plain HTTP: the frontend service of docker-compose.yml (profile app, D-63). Rendered by the nginx image
+# from /etc/nginx/templates at start-up. The HTTPS variant is renthub-https.conf.template (profile edge, D-60);
+# routes and headers: renthub-locations.inc.template.
 
 # No HSTS over HTTP (an empty add_header value is not sent).
 map $scheme $hsts {
