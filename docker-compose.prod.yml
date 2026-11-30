@@ -38,11 +38,14 @@ services:
     ports:
       - "${HTTP_PORT:-80}:80"
     environment:
+      BACKEND_UPSTREAM: backend:8080
+      S3_UPSTREAM: s3:8333
       S3_BUCKET: ${S3_BUCKET:-renthub-photos}
       CSP_IMG_SRC_EXTRA: ${CSP_IMG_SRC_EXTRA:-}
-      NGINX_ENVSUBST_FILTER: "^(S3_BUCKET|CSP_IMG_SRC_EXTRA)$$"
+      NGINX_ENVSUBST_FILTER: "^(BACKEND_UPSTREAM|S3_UPSTREAM|S3_BUCKET|CSP_IMG_SRC_EXTRA)$$"
     volumes:
       - ./infra/nginx/renthub.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./infra/nginx/renthub-locations.inc.template:/etc/nginx/templates/renthub-locations.inc.template:ro
     depends_on:
       backend:
         condition: service_healthy
