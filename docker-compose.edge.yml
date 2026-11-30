@@ -1,0 +1,71 @@
+# Public HTTPS edge for a backend running on this machine (NFR-4, D-60): the site is served at https://${DOMAIN}
+# (a DuckDNS name pointing at this machine's public IP; ports 80 and 443 forwarded on the router), Nginx serves the
+# built SPA and proxies /api, /ws and /photos to Spring Boot and SeaweedFS running on the host (bootRun and the local
+# docker-compose.yml). Settings come from the repository-root .env (D-55): DOMAIN, DUCKDNS_TOKEN; see README,
+# "Public HTTPS from this machine".
+#
+#   docker compose -f docker-compose.edge.yml up -d --build
+#
+# Images: nginx (BSD-2-Clause, via frontend/Dockerfile), neilpang/acme.sh (GPL-3.0). Let's Encrypt and DuckDNS are
+# free services without payment details.
+name: renthub-edge
+
+services:
+  # The SPA + reverse proxy. Reloads every 6 hours so a renewed certificate is picked up.
+  edge:
+    build: ./frontend
+    image: renthub-frontend
+    container_name: renthub-edge
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+      BACKEND_UPSTREAM: host.docker.internal:${SERVER_PORT:-8080}
+      S3_UPSTREAM: host.docker.internal:8333
+      S3_BUCKET: ${S3_BUCKET:-renthub-photos}
+      CSP_IMG_SRC_EXTRA: ${CSP_IMG_SRC_EXTRA:-}
+      NGINX_ENVSUBST_FILTER: "^(DOMAIN|BACKEND_UPSTREAM|S3_UPSTREAM|S3_BUCKET|CSP_IMG_SRC_EXTRA)$$"
+    extra_hosts:
+      # Docker Desktop resolves it itself; on Linux this maps it to the host.
+      - "host.docker.internal:host-gateway"
+    command:
+      - /bin/sh
+      - -c
+      - (while :; do sleep 6h; nginx -s reload; done) & exec /docker-entrypoint.sh nginx -g 'daemon off;'
+    volumes:
+      - ./infra/nginx/renthub-https.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./infra/nginx/renthub-locations.inc.template:/etc/nginx/templates/renthub-locations.inc.template:ro
+      - certs:/etc/nginx/certs:ro
+
+  # Let's Encrypt certificate for DOMAIN through the DuckDNS DNS-01 challenge (no open port needed for it); the daemon
+  # renews it about every 60 days and re-copies it into the certs volume. First issue: README.
+  acme:
+    image: neilpang/acme.sh:3.1.5
+    container_name: renthub-acme
+    restart: unless-stopped
+    command: daemon
+    environment:
+      DuckDNS_Token: ${DUCKDNS_TOKEN:?set DUCKDNS_TOKEN in .env}
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - acme-data:/acme.sh
+      - certs:/certs
+
+  # Keeps the DuckDNS record pointed at the current public IP (checked every 5 minutes; logs OK or KO, never the token).
+  duckdns:
+    image: neilpang/acme.sh:3.1.5
+    container_name: renthub-duckdns
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN}
+      DUCKDNS_TOKEN: ${DUCKDNS_TOKEN}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - while :; do curl -sS "https://www.duckdns.org/update?domains=$${DOMAIN%%.*}&token=$${DUCKDNS_TOKEN}&ip="; echo; sleep 300; done
+
+volumes:
+  acme-data:
+  certs:

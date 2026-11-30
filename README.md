@@ -206,10 +206,71 @@ stack is stopped) and start it again.
 
 ### Enabling HTTPS
 
-Not configured yet: the site is served over plain HTTP (D-47). When a domain and certificate exist, follow the TODO in
-`infra/nginx/renthub.conf.template` (listen on 443 with the certificate, redirect port 80, add HSTS), publish port 443
-in `docker-compose.prod.yml`, and set `SESSION_COOKIE_SECURE=true` and `https://` URLs in `APP_BASE_URL` and
-`S3_PUBLIC_URL`.
+`docker-compose.prod.yml` still serves plain HTTP (D-47). The HTTPS server block exists as
+`infra/nginx/renthub-https.conf.template` and is used by the edge setup below; both share the routes and headers in
+`infra/nginx/renthub-locations.inc.template`.
+
+### Public HTTPS from this machine (DuckDNS, D-60)
+
+Publishes the site at `https://<name>.duckdns.org` while Spring Boot runs locally (`bootRun`) — no VPS and no tunnel.
+`docker-compose.edge.yml` runs Nginx with the built SPA (proxying `/api`, `/ws`, `/photos` to the host), an acme.sh
+daemon (Let's Encrypt certificate via the DuckDNS DNS-01 challenge, renewed automatically) and a DuckDNS IP updater.
+
+Requires a public IP on the router (no CGNAT: the router's WAN address equals the address shown by `curl ifconfig.me`).
+
+1. Sign in at https://www.duckdns.org, create a subdomain and copy the token (a secret: only into `.env`).
+2. On the router reserve the machine's LAN address in DHCP and forward TCP **80** and **443** to it. On Windows allow
+   them in the firewall (PowerShell as administrator):
+   `New-NetFirewallRule -DisplayName "RentHub HTTP/HTTPS" -Direction Inbound -Protocol TCP -LocalPort 80,443 -Action Allow`
+3. Add to `.env`:
+
+   ```properties
+   DOMAIN=myrenthub.duckdns.org
+   DUCKDNS_TOKEN=...
+   APP_BASE_URL=https://myrenthub.duckdns.org
+   S3_PUBLIC_URL=https://myrenthub.duckdns.org/photos
+   SESSION_COOKIE_SECURE=true
+   ```
+
+   `APP_BASE_URL` is the only origin the chat WebSocket accepts and the base of e-mail links, so while it points at the
+   domain the chat works there and not on `http://localhost:5173`; set it back for local development.
+4. Start the local services and the backend as in "Run locally" (`docker compose up -d`, then `bootRun`).
+5. Issue the certificate once (the daemon renews it later):
+
+   ```bash
+   docker compose -f docker-compose.edge.yml run --rm acme --issue --dns dns_duckdns -d myrenthub.duckdns.org --server letsencrypt --dnssleep 60
+   docker compose -f docker-compose.edge.yml run --rm acme --install-cert -d myrenthub.duckdns.org --ecc --key-file /certs/privkey.pem --fullchain-file /certs/fullchain.pem
+   ```
+
+6. Start: `docker compose -f docker-compose.edge.yml up -d --build`. Open the site from a phone on mobile data (many
+   routers cannot reach their own public address from inside the network). Run the same command after frontend
+   changes; stop with `docker compose -f docker-compose.edge.yml stop`.
+
+While the machine sleeps or the backend is stopped the site answers 502. Do not run it together with
+`docker-compose.prod.yml` (both publish port 80).
+
+### Public HTTPS through ngrok (D-61)
+
+The same, without any router or firewall changes: the ngrok agent connects out and serves
+`https://<your-domain>.ngrok-free.app` (ngrok's free static domain; the agent is free but not open source).
+`docker-compose.ngrok.yml` runs Nginx with the built SPA (no published port) and the agent.
+
+1. In the ngrok dashboard copy the authtoken and the static domain.
+2. In `.env`:
+
+   ```properties
+   NGROK_AUTHTOKEN=...
+   NGROK_DOMAIN=truly-concise-rabbit.ngrok-free.app
+   APP_BASE_URL=https://truly-concise-rabbit.ngrok-free.app
+   S3_PUBLIC_URL=https://truly-concise-rabbit.ngrok-free.app/photos
+   SESSION_COOKIE_SECURE=true
+   ```
+
+3. Start the local services and the backend (restart `bootRun` after changing `.env`), then
+   `docker compose -f docker-compose.ngrok.yml up -d --build`; stop with `docker compose -f docker-compose.ngrok.yml stop`.
+
+The free plan shows an ngrok warning page on the first visit from a browser («Visit Site» once). Run either this or the
+DuckDNS edge, not both: `APP_BASE_URL` can name only one public address.
 
 ## Git workflow
 

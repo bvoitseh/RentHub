@@ -602,3 +602,38 @@ expects the address to follow the pin. **Decision:**
   server checks that the sender takes part and may write, and forwards it to the other participant only
   (`/user/queue/typing`, nothing stored). «друкує…» disappears 4 s after the last signal or when a message arrives.
   This is the only destination a client may send to over the socket. Typing is not affected by the switch.
+
+## D-60 Public HTTPS from the author's machine: DuckDNS + Let's Encrypt in front of a local backend (2026-11-30)
+
+**Concerns:** NFR-4 (HTTPS), D-47. **Decisions (author's):**
+- **Goal:** show the running project at `https://myrenthub.duckdns.org` while Spring Boot runs on the author's own
+  machine. The router has a public IP, so ports 80/443 are forwarded to the machine; ngrok was rejected — a separate
+  API domain would break the same-origin session cookie (`SameSite=Lax`), the CSRF cookie and the chat origin check,
+  and ngrok is not open source.
+- **`docker-compose.edge.yml`** (project `renthub-edge`): Nginx from the frontend image serves the SPA and proxies
+  `/api`, `/ws`, `/photos` to `host.docker.internal` (backend `SERVER_PORT`, SeaweedFS 8333); `neilpang/acme.sh:3.1.5`
+  (GPL-3.0) as a daemon issues and renews the Let's Encrypt certificate with the DuckDNS DNS-01 challenge into a shared
+  `certs` volume; the same image runs a 5-minute DuckDNS IP updater. Nginx reloads itself every 6 hours to pick up a
+  renewed certificate (no Docker socket in any container). Settings: `DOMAIN`, `DUCKDNS_TOKEN` in `.env` (D-55).
+- **Nginx config split:** the routes and headers moved unchanged into `renthub-locations.inc.template`; the upstreams
+  became `BACKEND_UPSTREAM` / `S3_UPSTREAM` (prod compose keeps `backend:8080` / `s3:8333`). `renthub.conf.template`
+  stays HTTP-only for `docker-compose.prod.yml`; `renthub-https.conf.template` redirects 80 → 443, TLS 1.2/1.3,
+  HTTP/2, and sends HSTS through a `$hsts` map (empty, hence omitted, over HTTP).
+- **Origin:** the WebSocket accepts only `APP_BASE_URL`, so the author switches `APP_BASE_URL` (and `S3_PUBLIC_URL`,
+  `SESSION_COOKIE_SECURE=true`) to the domain while publishing; no backend change.
+
+## D-61 Public HTTPS through an ngrok tunnel (2026-11-30)
+
+**Concerns:** NFR-4, D-60, CLAUDE.md §1.5. **Decisions (author's):**
+- **Why:** publishing from the author's machine without touching the router (D-60 needs ports 80/443 forwarded; the
+  router showed no UPnP). The author already has the free ngrok static domain `truly-concise-rabbit.ngrok-free.app`
+  and chose ngrok although its agent and service are not open source (free plan, no payment details).
+- **`docker-compose.ngrok.yml`** (project `renthub-tunnel`): Nginx from the frontend image without a published port
+  and the `ngrok/ngrok:3.39.13-alpine` agent forwarding `https://NGROK_DOMAIN` to it; settings `NGROK_AUTHTOKEN`,
+  `NGROK_DOMAIN` in `.env`. The site stays same-origin, so the session, CSRF and chat work unchanged.
+- **`renthub-tunnel.conf.template`:** HTTP only and no redirect (ngrok terminates TLS; a redirect would loop); the
+  visitor's scheme comes from ngrok's `X-Forwarded-Proto` (the port is reachable only from the compose network) and
+  is passed on to Spring Boot, and HSTS is sent only for HTTPS. The shared include now forwards `$forwarded_proto`,
+  which the HTTP and HTTPS server blocks set to `$scheme`.
+- Only one public address at a time: `APP_BASE_URL` names it (WebSocket origin, e-mail links). The DuckDNS edge stays
+  available for when the ports are forwarded.
