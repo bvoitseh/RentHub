@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import { problemMessage } from '@/api/problem'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
+import { UserAvatar } from '@/components/ui/UserAvatar'
 import { useDecideComplaint } from '@/features/admin/hooks/useAdmin'
 import { formatDateTime } from '@/features/booking/dates'
 import type { Complaint } from '@/features/complaints/types'
@@ -21,13 +22,15 @@ export function ComplaintRow({ complaint: c }: { complaint: Complaint }) {
           </span>
           {formatDateTime(c.createdAt)} · №{c.id}
         </p>
-        <p className="text-slate-700">
+        <p className="flex flex-wrap items-center gap-x-1 text-slate-700">
           {t.from}:{' '}
+          <UserAvatar id={c.author.id} name={c.author.name} avatarUrl={c.author.avatarUrl} size="sm" />
           <Link to={`/users/${c.author.id}`} className="text-brand-700 hover:underline">
             {c.author.name}
           </Link>
           {' · '}
           {t.against}:{' '}
+          <UserAvatar id={c.against.id} name={c.against.name} avatarUrl={c.against.avatarUrl} size="sm" />
           <Link to={`/users/${c.against.id}`} className="text-brand-700 hover:underline">
             {c.against.name}
           </Link>

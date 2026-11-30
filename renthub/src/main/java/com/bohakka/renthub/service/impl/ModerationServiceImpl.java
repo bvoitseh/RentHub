@@ -1,5 +1,6 @@
 package com.bohakka.renthub.service.impl;
 
+import com.bohakka.renthub.service.AvatarService;
 import com.bohakka.renthub.dto.AdminEquipmentResponse;
 import com.bohakka.renthub.dto.AdminUserResponse;
 import com.bohakka.renthub.dto.ComplaintResponse;
@@ -52,6 +53,7 @@ public class ModerationServiceImpl implements ModerationService {
 	private static final int PAGE_SIZE = 20;
 
 	private final ComplaintRepository complaints;
+	private final AvatarService avatars;
 	private final UserRepository users;
 	private final EquipmentRepository equipment;
 	private final BookingRepository bookings;
@@ -89,7 +91,7 @@ public class ModerationServiceImpl implements ModerationService {
 		Page<User> found = users.searchUsers(normalize(query), PageRequest.of(page, PAGE_SIZE));
 		Map<Long, Long> counts = complaints.countCountableByUser(found.map(User::getId).getContent()).stream()
 			.collect(Collectors.toMap(r -> (Long) r[0], r -> (Long) r[1]));
-		return PageResponse.of(found, u -> new AdminUserResponse(u.getId(), u.getName(), u.getEmail(), u.getPhone(),
+		return PageResponse.of(found, u -> new AdminUserResponse(u.getId(), u.getName(), avatars.url(u), u.getEmail(), u.getPhone(),
 			u.getCity(), u.getOwnerType(), u.isEmailVerified(), u.isBlocked(), u.isDeactivated(),
 			counts.getOrDefault(u.getId(), 0L), u.getCreatedAt()));
 	}

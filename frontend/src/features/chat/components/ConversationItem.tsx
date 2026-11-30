@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router'
-import { ChatAvatar } from '@/features/chat/components/ChatAvatar'
+import { UserAvatar } from '@/components/ui/UserAvatar'
 import { formatMessageTime } from '@/features/chat/format'
 import type { Conversation } from '@/features/chat/types'
 import { uk } from '@/i18n/uk'
@@ -26,7 +26,7 @@ export function ConversationItem({ conversation: c, userId }: { conversation: Co
   return (
     <li>
       <NavLink to={`/messages/${c.id}`} className={itemClass}>
-        <ChatAvatar id={c.other.id} name={c.other.name} online={c.other.online === true} />
+        <UserAvatar id={c.other.id} name={c.other.name} avatarUrl={c.other.avatarUrl} online={c.other.online === true} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex items-center justify-between gap-2">
             <span className={`truncate text-slate-900 ${unread ? 'font-bold' : 'font-semibold'}`}>{c.other.name}</span>

@@ -29,6 +29,8 @@ export interface BookingPayload {
 export interface BookingParty {
   id: number
   name: string
+  /** Profile photo (D-59); null = initials. */
+  avatarUrl: string | null
   rating: number | null
   reviewCount: number
 }

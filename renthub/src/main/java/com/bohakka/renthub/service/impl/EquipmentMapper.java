@@ -1,5 +1,6 @@
 package com.bohakka.renthub.service.impl;
 
+import com.bohakka.renthub.service.AvatarService;
 import com.bohakka.renthub.dto.CategoryResponse;
 import com.bohakka.renthub.dto.EquipmentDetailsResponse;
 import com.bohakka.renthub.dto.EquipmentSummaryResponse;
@@ -21,10 +22,11 @@ import org.springframework.stereotype.Component;
 public class EquipmentMapper {
 
 	private final ObjectStorage storage;
+	private final AvatarService avatars;
 
 	/** FR-19: rating and review count from published reviews (null rating while there are none). */
 	public OwnerBadge owner(User owner) {
-		return new OwnerBadge(owner.getId(), owner.getName(), owner.getCity(), owner.getOwnerType(),
+		return new OwnerBadge(owner.getId(), owner.getName(), avatars.url(owner), owner.getCity(), owner.getOwnerType(),
 			owner.getCompanyName(), rating(owner), owner.getReviewCount());
 	}
 

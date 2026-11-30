@@ -1,6 +1,8 @@
 export interface ReviewPerson {
   id: number
   name: string
+  /** Profile photo (D-59); null = initials. */
+  avatarUrl: string | null
   deactivated: boolean
 }
 

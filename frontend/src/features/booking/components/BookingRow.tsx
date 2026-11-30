@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
+import { UserAvatar } from '@/components/ui/UserAvatar'
 import { EquipmentCover } from '@/features/catalog/components/EquipmentCover'
 import { formatPrice } from '@/features/catalog/format'
 import { BookingContact } from '@/features/booking/components/BookingContact'
@@ -39,8 +40,9 @@ export function BookingRow({ booking: b, party, actions }: BookingRowProps) {
           {formatPeriod(b.dateFrom, b.dateTo)} · {t.form.days(b.days)} · {t.list.units(b.units)} ·{' '}
           {b.handover === 'PICKUP' ? t.form.pickup : t.form.delivery}
         </p>
-        <p className="text-slate-700">
+        <p className="flex flex-wrap items-center gap-x-1 text-slate-700">
           {party === 'owner' ? t.list.owner : t.list.renter}:{' '}
+          <UserAvatar id={other.id} name={other.name} avatarUrl={other.avatarUrl} size="sm" />
           <Link to={`/users/${other.id}`} className="text-brand-700 hover:underline">
             {other.name}
           </Link>{' '}

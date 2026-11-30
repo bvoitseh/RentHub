@@ -20,6 +20,6 @@ public record BookingResponse(Long id, Item equipment, Party renter, Party owner
 	}
 
 	/** {@code rating}/{@code reviewCount}: FR-19, so owners can judge a renter (null rating = no reviews yet). */
-	public record Party(Long id, String name, Double rating, int reviewCount) {
+	public record Party(Long id, String name, String avatarUrl, Double rating, int reviewCount) {
 	}
 }

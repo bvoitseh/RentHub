@@ -16,6 +16,8 @@ export interface Category {
 export interface OwnerBadge {
   id: number
   name: string
+  /** Profile photo (D-59); null = initials. */
+  avatarUrl: string | null
   city: string | null
   ownerType: OwnerType | null
   companyName: string | null
@@ -112,6 +114,8 @@ export interface CatalogFilters {
 export interface PublicProfile {
   id: number
   name: string
+  /** Profile photo (D-59); null = initials. */
+  avatarUrl: string | null
   city: string | null
   ownerType: OwnerType | null
   companyName: string | null
