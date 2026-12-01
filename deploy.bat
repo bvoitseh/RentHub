@@ -6,6 +6,13 @@ rem           working copy): https://NGROK_DOMAIN through ngrok (STACK_URL from 
 rem Both use this folder's Compose project name, so the containers and volumes are the same ones; the other profile's
 rem front door is stopped first, so only one runs at a time. Afterwards it follows the logs (Ctrl+C stops following,
 rem the containers keep running); on an error the window waits for a key. Settings: .env (D-55).
+
+rem Re-run inside "cmd /k", so the window stays open whatever happens (also when cmd aborts the script).
+if not defined RENTHUB_DEPLOY_SHELL (
+    set "RENTHUB_DEPLOY_SHELL=1"
+    cmd /k call "%~f0" %*
+    exit /b
+)
 setlocal
 cd /d "%~dp0"
 
