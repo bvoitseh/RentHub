@@ -65,9 +65,9 @@ On Windows `deploy.bat` does this for you: it asks for the server or takes it as
   worktree `.deploy/main` (this working copy, its branch and uncommitted changes are not used), copies `.env` there
   and starts it under the same Compose project, so the database and files stay the same. Opened at the ngrok address.
 
-Either way the other profile's front door is stopped first. Then the window follows the logs (`backend` + `frontend`,
-or `backend` + `tunnel` + `ngrok`); Ctrl+C, then `N`, stops following and the containers keep running. On an error
-the window waits for a key instead of closing.
+Either way the other profile's front door is stopped first. When the site is up the script prints its URL and the
+source (working copy or the `main` commit) and opens two log windows: `backend`, and the front door (`frontend`, or
+`tunnel` + `ngrok`). Closing them leaves the containers running. The script's own window always stays open.
 
 The application needs no environment variables except SMTP credentials for e-mail. Local configuration lives in
 `.env` at the repository root (git-ignored, the single configuration file and the only place for secrets; D-55).

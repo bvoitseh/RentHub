@@ -707,5 +707,7 @@ run exactly what is in `main`. **Decisions:**
   and built from there, never from the working copy. `.env` is copied into it. Compose runs with `-p` set to this
   folder's project name, so containers, images and volumes (database, photos) are the same as for `local`. If
   `origin/main` has no `tunnel` profile yet, the script stops with a message instead of deploying.
-- After starting, the window follows the logs of the started services (`docker compose logs -f --tail 100`; Ctrl+C
-  stops following, the containers keep running); on any error it pauses instead of closing.
+- The script re-runs itself in `cmd /k`, so its window stays open after success or any error. When `up -d` returns
+  (Nginx waits for a healthy backend) it prints the URL (`STACK_URL`) and the source (working copy or the `main`
+  commit) and opens two `cmd` windows with `docker compose logs -f --tail 100`: `backend`, and the front door
+  (`frontend`, or `tunnel` + `ngrok`). Closing a log window leaves the containers running.

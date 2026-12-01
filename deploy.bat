@@ -4,8 +4,9 @@ rem   local   profile app from this working copy: http://localhost (STACK_URL ov
 rem   global  profile tunnel from the latest origin/main, checked out into the .deploy\main worktree (never this
 rem           working copy): https://NGROK_DOMAIN through ngrok (STACK_URL from .env)
 rem Both use this folder's Compose project name, so the containers and volumes are the same ones; the other profile's
-rem front door is stopped first, so only one runs at a time. Afterwards it follows the logs (Ctrl+C stops following,
-rem the containers keep running); on an error the window waits for a key. Settings: .env (D-55).
+rem front door is stopped first, so only one runs at a time. When the site is up it prints its URL and opens two
+rem windows following the logs: the backend, and the front door (Nginx; with ngrok for global). Closing a log window
+rem leaves the containers running. Settings: .env (D-55).
 
 rem Re-run inside "cmd /k", so the window stays open whatever happens (also when cmd aborts the script).
 if not defined RENTHUB_DEPLOY_SHELL (
@@ -37,16 +38,15 @@ echo Unknown server "%SERVER%": use local or global.
 goto fail
 
 :local
-set "HTTP_PORT="
-for /f "usebackq eol=# tokens=1,* delims==" %%A in (".env") do if /i "%%A"=="HTTP_PORT" set "HTTP_PORT=%%B"
+call :env HTTP_PORT
 set "STACK_URL=http://localhost"
 if defined HTTP_PORT if not "%HTTP_PORT%"=="80" set "STACK_URL=http://localhost:%HTTP_PORT%"
 docker compose --profile tunnel stop tunnel ngrok
 set "COMPOSE=docker compose --profile app"
 %COMPOSE% up -d --build || goto fail
-set "INFO=RentHub (local, %CD%): %STACK_URL%"
-set "SERVICES=backend frontend"
-goto logs
+set "SOURCE=local working copy %CD%"
+set "FRONT=frontend"
+goto started
 
 :global
 set "MAIN=.deploy\main"
@@ -62,27 +62,40 @@ findstr /l /c:"profiles: [tunnel]" "%MAIN%\docker-compose.yml" >nul 2>&1 || (
     goto fail
 )
 copy /y .env "%MAIN%\.env" >nul || goto fail
+call :env STACK_URL
+if not defined STACK_URL (
+    echo STACK_URL is not set in .env ^(https://^<NGROK_DOMAIN^>^).
+    goto fail
+)
 docker compose --profile app stop frontend
 set "COMPOSE=docker compose -p %PROJECT% --project-directory "%MAIN%" -f "%MAIN%\docker-compose.yml" --profile tunnel"
 %COMPOSE% up -d --build || goto fail
-for /f %%C in ('git -C "%MAIN%" rev-parse --short HEAD') do set "COMMIT=%%C"
-set "INFO=RentHub (global, main %COMMIT%): STACK_URL from .env"
-set "SERVICES=backend tunnel ngrok"
-goto logs
+for /f %%C in ('git -C "%MAIN%" rev-parse --short HEAD') do set "SOURCE=origin/main %%C"
+set "FRONT=tunnel ngrok"
+goto started
 
-:logs
+:started
+start "RentHub logs: backend" cmd /k "%COMPOSE% logs -f --tail 100 backend"
+start "RentHub logs: %FRONT%" cmd /k "%COMPOSE% logs -f --tail 100 %FRONT%"
 echo.
-echo %INFO%
-echo Logs of %SERVICES% follow. Ctrl+C stops following; the containers keep running.
+echo ============================================================
+echo  RentHub deployed (%SERVER%)
+echo  URL:    %STACK_URL%
+echo  Source: %SOURCE%
+echo  Logs:   separate windows "backend" and "%FRONT%"
+echo ============================================================
 echo.
-%COMPOSE% logs -f --tail 100 %SERVICES%
-echo.
-echo %INFO%
-pause
 exit /b 0
 
 :fail
 echo.
 echo Deploy failed.
-pause
 exit /b 1
+
+rem call :env NAME  sets NAME to its value in .env (first word, so a trailing "# comment" is ignored), or clears it.
+:env
+set "%~1="
+for /f "usebackq eol=# tokens=1,* delims==" %%A in (".env") do (
+    if /i "%%A"=="%~1" for /f "tokens=1" %%V in ("%%B") do set "%~1=%%V"
+)
+exit /b 0
