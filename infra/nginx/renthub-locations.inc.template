@@ -1,8 +1,8 @@
 # Shared body of the RentHub server block (NFR-4), included by renthub.conf.template (HTTP) and
-# renthub-https.conf.template (HTTPS). Rendered by the nginx image from /etc/nginx/templates into
+# renthub-tunnel.conf.template (behind ngrok). Rendered by the nginx image from /etc/nginx/templates into
 # /etc/nginx/conf.d/renthub-locations.inc; ${VAR} values come from the container environment:
-#   BACKEND_UPSTREAM  host:port of Spring Boot  (prod compose: backend:8080; edge compose: host.docker.internal:8080)
-#   S3_UPSTREAM       host:port of SeaweedFS    (prod compose: s3:8333;      edge compose: host.docker.internal:8333)
+#   BACKEND_UPSTREAM  host:port of Spring Boot  (compose: backend:8080)
+#   S3_UPSTREAM       host:port of SeaweedFS    (compose: s3:8333)
 #   S3_BUCKET, CSP_IMG_SRC_EXTRA
 # $hsts and $forwarded_proto are defined by the including file ($hsts empty over HTTP, so Nginx then omits it).
 
