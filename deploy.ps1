@@ -77,6 +77,10 @@ try {
     else {
         $url = $dotEnv['STACK_URL']
         if (-not $url) { throw 'STACK_URL is not set in .env (https://<NGROK_DOMAIN>).' }
+        # A template placeholder left in .env would become the photo and chat base URL (S3_PUBLIC_URL, APP_BASE_URL).
+        if ($url -notmatch '^https?://[^\s<>/]+$') {
+            throw "STACK_URL in .env is not a site address: '$url'. Set the real one, e.g. https://$($dotEnv['NGROK_DOMAIN'])."
+        }
         $main = Join-Path $PSScriptRoot '.deploy\main'
         Invoke-Git @('fetch', 'origin', 'main')
         if (Test-Path -LiteralPath (Join-Path $main '.git')) {
