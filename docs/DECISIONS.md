@@ -666,3 +666,20 @@ project instead of five, ngrok dropped (DuckDNS is the public address). **Decisi
   `infra/seaweedfs/s3-entrypoint.sh` (formerly `prod-entrypoint.sh`; the static `s3.json` is deleted).
   `S3_SEED_PHOTOS=false` skips the demo photos in production.
 - One container per process; a single all-in-one image was rejected.
+
+## D-64 ngrok returns as the `tunnel` profile of the single Compose file (2026-12-01)
+
+**Concerns:** NFR-4, D-60, D-61, D-63, CLAUDE.md §1.5. **Request (author's):** publish the project through the free
+ngrok static domain instead of DuckDNS (no port forwarding on the router). **Decisions:**
+- **Profile `tunnel`** in `docker-compose.yml`: `backend` + `tunnel` (Nginx from the frontend image, no published
+  port) + `ngrok` (`ngrok/ngrok:3.39.13-alpine`, forwarding `https://NGROK_DOMAIN` to `tunnel:80`). Settings in
+  `.env`: `NGROK_AUTHTOKEN`, `NGROK_DOMAIN`, `STACK_URL=https://NGROK_DOMAIN`, `SESSION_COOKIE_SECURE=true`. The
+  `edge` profile (DuckDNS) stays; one profile at a time, since `STACK_URL` names one public address.
+- **Certificates:** ngrok terminates TLS with its own certificate for `*.ngrok-free.app`; no Let's Encrypt, `acme` or
+  `duckdns` is involved (a certificate of our own is impossible: ngrok owns that DNS zone).
+- **`renthub-tunnel.conf.template`** (restored from D-61): HTTP only, no redirect (it would loop), the visitor's
+  scheme taken from ngrok's `X-Forwarded-Proto` and passed to Spring Boot (so the CSRF cookie is `Secure`), HSTS only
+  for HTTPS. The site stays same-origin, so the session, CSRF and the chat WebSocket origin check work unchanged.
+- **Licence:** the ngrok agent and service are proprietary (free plan, no payment details) — an explicit exception to
+  CLAUDE.md §1.5 by the author, as in D-61. Known free-plan limits: the browser warning page on a first visit and small
+  monthly traffic/request quotas.

@@ -155,10 +155,12 @@ One server with Docker runs the whole project from `docker-compose.yml` (D-63); 
 | Service | Profile | Image | Role |
 |---|---|---|---|
 | `postgres`, `redis`, `s3`, `s3-init` | always | `postgres:18-alpine`, `redis:8.2.11-alpine`, `chrislusf/seaweedfs:4.50` | database; rate limits, tokens, caches; photo and chat-file storage (`s3-init` creates the buckets) |
-| `backend` | `app`, `edge` | built from `renthub/Dockerfile` (`eclipse-temurin:25-jre-alpine`, non-root) | Spring Boot; not published, reached through Nginx |
+| `backend` | `app`, `edge`, `tunnel` | built from `renthub/Dockerfile` (`eclipse-temurin:25-jre-alpine`, non-root) | Spring Boot; not published, reached through Nginx |
 | `frontend` | `app` | built from `frontend/Dockerfile` (Node → `nginx:1.28-alpine`) | SPA over HTTP on `HTTP_PORT` (80); proxies `/api`, `/ws`, `/actuator/health` (status only, D-62), `/photos` (read-only) |
 | `edge` | `edge` | the same frontend image | the same over HTTPS on 80/443 (80 redirects), HSTS |
 | `acme`, `duckdns` | `edge` | `neilpang/acme.sh:3.1.5` | Let's Encrypt certificate via DuckDNS DNS-01 (auto-renewed); DuckDNS IP updater |
+| `tunnel` | `tunnel` | the same frontend image | the same over HTTP, not published; reached only by `ngrok` |
+| `ngrok` | `tunnel` | `ngrok/ngrok:3.39.13-alpine` (free plan, proprietary, D-64) | HTTPS on ngrok's static domain with ngrok's certificate, forwarded to `tunnel` |
 
 ### HTTPS with DuckDNS (profile `edge`, D-60)
 
@@ -205,6 +207,29 @@ forwarded to it (on Windows also allowed in the firewall:
    and open the site from outside the network (e.g. a phone on mobile data; many routers cannot reach their own
    public address from inside). Stop: `docker compose --profile edge stop`.
 6. Update: `git pull`, then the same `up -d --build`; Flyway applies new migrations on start.
+
+### HTTPS through ngrok (profile `tunnel`, D-64)
+
+The same stack without a public IP or any router/firewall changes: the ngrok agent connects out and serves
+`https://<your-domain>.ngrok-free.app`. ngrok terminates TLS with its own certificate, so no `acme`, `duckdns`,
+`DOMAIN` or certificate is needed.
+
+1. In the ngrok dashboard copy the authtoken and your free static domain.
+2. In `.env` (the rest as in the DuckDNS steps above, without `DOMAIN` and `DUCKDNS_TOKEN`):
+
+   ```properties
+   NGROK_AUTHTOKEN=...
+   NGROK_DOMAIN=truly-concise-rabbit.ngrok-free.app
+   STACK_URL=https://truly-concise-rabbit.ngrok-free.app   # APP_BASE_URL and S3_PUBLIC_URL (<STACK_URL>/photos)
+   SESSION_COOKIE_SECURE=true
+   ```
+
+3. Start: `docker compose --profile tunnel up -d --build`; logs of the agent: `docker compose --profile tunnel logs
+   ngrok`. Stop: `docker compose --profile tunnel stop`.
+
+Free-plan limits: a browser's first visit (also from an e-mail link) shows ngrok's warning page («Visit Site» once),
+and the monthly traffic and request quotas are small (photos and videos use them up quickly). Run either this or
+the `edge` profile, not both: `STACK_URL` names one public address.
 
 Without a domain and certificate, `docker compose --profile app up -d --build` serves the same stack over plain HTTP
 (`STACK_URL=http://<host>`, `SESSION_COOKIE_SECURE=false`).
