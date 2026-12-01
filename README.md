@@ -67,9 +67,9 @@ On Windows `deploy.bat` does this for you: it asks for the server or takes it as
 
 Either way the other profile's front door is stopped first. When the site is up the script prints its URL and the
 source (working copy or the `main` commit) and opens two log windows: `backend`, and the front door (`frontend`, or
-`tunnel` + `ngrok`). The script then keeps running and reports when the backend goes down or comes back; press **S**
-in its window to stop the deploy (backend and front door stop, the log windows close; PostgreSQL, Redis and SeaweedFS
-keep running). Closing the windows instead leaves the containers running.
+`tunnel` + `ngrok`). The script then keeps running and reports when the backend goes down or comes back; press
+**Ctrl+C** in its window to stop the deploy (backend and front door stop, the log windows close; PostgreSQL, Redis and
+SeaweedFS keep running). Closing the window instead leaves the containers running.
 
 The application needs no environment variables except SMTP credentials for e-mail. Local configuration lives in
 `.env` at the repository root (git-ignored, the single configuration file and the only place for secrets; D-55).
