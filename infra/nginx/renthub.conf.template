@@ -1,0 +1,19 @@
+# RentHub over plain HTTP: the frontend service of docker-compose.yml (profile app, D-63). Rendered by the nginx
+# image from /etc/nginx/templates at start-up. The variant behind ngrok is renthub-tunnel.conf.template (profile
+# tunnel, D-64); routes and headers: renthub-locations.inc.template.
+
+# No HSTS over HTTP (an empty add_header value is not sent).
+map $scheme $hsts {
+    default "";
+}
+
+map $scheme $forwarded_proto {
+    default $scheme;
+}
+
+server {
+    listen 80;
+    server_name _;
+
+    include /etc/nginx/conf.d/renthub-locations.inc;
+}

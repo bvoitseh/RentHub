@@ -1,18 +1,16 @@
-# Secrets / environment
+# Secrets / environment (.env is the single configuration file, never committed; D-55)
+*.env
 .env
 .env.*
-!.env.example
 
 # Backend (Gradle)
 renthub/.gradle/
 renthub/build/
 renthub/out/
+# Leftover local database files from the former embedded H2 (D-54)
+renthub/data/
 renthub/bin/
 renthub/HELP.md
-renthub/data/
-*.db
-*.mv.db
-*.trace.db
 
 # Frontend
 frontend/node_modules/
@@ -37,3 +35,23 @@ Thumbs.db
 # Logs
 *.log
 npm-debug.log*
+
+# Local UI test plan and report for the browser agent (not part of the project)
+UI_TEST_SCENARIOS.md
+UI_TEST_REPORT.md
+
+# Local database backups (infra/backup/backup.sh)
+backups/
+
+# OpenStreetMap export cache (infra/osm/export_settlements.py)
+infra/osm/cache/
+
+# Python bytecode (infra scripts)
+__pycache__/
+
+# Personal start scripts (start-local, start-duck: .ps1 and their .bat launchers)
+start-*.ps1
+start-*.bat
+
+# deploy.ps1 global: worktree with origin/main (D-66)
+.deploy/

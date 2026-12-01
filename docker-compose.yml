@@ -1,0 +1,165 @@
+# RentHub — the whole project in one Compose file (D-63). Settings and secrets come from the repository-root .env
+# (git-ignored, D-55). Profiles choose what runs on top of the always-on services:
+#
+#   docker compose up -d                          services only, for development with bootRun + Vite:
+#                                                 PostgreSQL, Redis, SeaweedFS (S3) and its bucket job
+#   docker compose --profile app up -d --build    + backend and frontend (Nginx) on http://localhost
+#   docker compose --profile tunnel up -d --build + backend, Nginx and the ngrok agent: https://NGROK_DOMAIN (D-64)
+#   docker compose --profile <name> stop          stop (a plain `stop` leaves profile services running)
+#
+# Use one profile at a time (STACK_URL, the address the site is opened at, names one address). Images: postgres
+# (PostgreSQL License), redis (RSALv2/SSPLv1/AGPLv3), chrislusf/seaweedfs (Apache-2.0), eclipse-temurin (GPLv2+CE),
+# nginx (BSD-2-Clause); ngrok/ngrok (the ngrok agent: free plan, proprietary — the author's exception, D-64).
+
+services:
+  # PostgreSQL, the only database (D-54). Local credentials; in production the backend may use an existing server
+  # instead (STACK_DB_URL, D-47). Bound to localhost only.
+  postgres:
+    image: postgres:18-alpine
+    container_name: renthub-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: renthub
+      POSTGRES_USER: renthub
+      POSTGRES_PASSWORD: renthub
+    ports:
+      - "127.0.0.1:5433:5432"   # host port 5433, so a PostgreSQL already installed on 5432 does not clash
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U renthub -d renthub"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Rate limits, e-mail link tokens, geocoding cache.
+  redis:
+    image: redis:8.2.11-alpine
+    container_name: renthub-redis
+    restart: unless-stopped
+    command: redis-server --save 60 1 --appendonly no
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # S3-compatible storage for listing photos (FR-4a, D-33) and chat files (D-57). Identities are generated from
+  # S3_ACCESS_KEY / S3_SECRET_KEY; anonymous users may only read the photos bucket.
+  s3:
+    image: chrislusf/seaweedfs:4.50
+    container_name: renthub-s3
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/s3-entrypoint.sh"]
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-renthub}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-renthub-local-secret}
+      S3_BUCKET: ${S3_BUCKET:-renthub-photos}
+    ports:
+      - "127.0.0.1:8333:8333"   # for bootRun; photos are readable at http://localhost:8333/renthub-photos/<key>
+    volumes:
+      - s3-data:/data
+      - ./infra/seaweedfs/s3-entrypoint.sh:/s3-entrypoint.sh:ro
+
+  # One-shot job: creates both buckets and uploads the demo photos unless S3_SEED_PHOTOS=false (safe to re-run).
+  s3-init:
+    image: chrislusf/seaweedfs:4.50
+    container_name: renthub-s3-init
+    depends_on:
+      - s3
+    environment:
+      S3_BUCKET: ${S3_BUCKET:-renthub-photos}
+      S3_CHAT_BUCKET: ${S3_CHAT_BUCKET:-renthub-chat}
+      S3_SEED_PHOTOS: ${S3_SEED_PHOTOS:-true}
+    volumes:
+      - ./infra/seaweedfs/create-bucket.sh:/create-bucket.sh:ro
+      - ./infra/seed/photos:/seed-photos:ro
+    entrypoint: ["/bin/sh", "/create-bucket.sh"]
+
+  # Spring Boot (renthub/Dockerfile). Reads .env, but talks to the services above; the database can be an existing
+  # server instead (STACK_DB_URL / STACK_DB_USERNAME / STACK_DB_PASSWORD; host.docker.internal reaches the host).
+  # Not published on the host, so it never clashes with bootRun on :8080 — stop bootRun while it runs (same jobs).
+  backend:
+    profiles: [app, tunnel]
+    build: ./renthub
+    image: renthub-backend
+    container_name: renthub-backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_URL: ${STACK_DB_URL:-jdbc:postgresql://postgres:5432/renthub}
+      DB_USERNAME: ${STACK_DB_USERNAME:-renthub}
+      DB_PASSWORD: ${STACK_DB_PASSWORD:-renthub}
+      REDIS_HOST: redis
+      S3_ENDPOINT: http://s3:8333
+      APP_BASE_URL: ${STACK_URL:-http://localhost}
+      S3_PUBLIC_URL: ${STACK_URL:-http://localhost}/photos
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      s3-init:
+        condition: service_completed_successfully
+
+  # The built SPA on Nginx over HTTP, proxying /api, /ws and /photos (read-only).
+  frontend:
+    profiles: [app]
+    build: ./frontend
+    image: renthub-frontend
+    container_name: renthub-frontend
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    environment: &nginx-env
+      BACKEND_UPSTREAM: backend:8080
+      S3_UPSTREAM: s3:8333
+      S3_BUCKET: ${S3_BUCKET:-renthub-photos}
+      CSP_IMG_SRC_EXTRA: ${CSP_IMG_SRC_EXTRA:-}
+      NGINX_ENVSUBST_FILTER: "^(BACKEND_UPSTREAM|S3_UPSTREAM|S3_BUCKET|CSP_IMG_SRC_EXTRA)$$"
+    volumes:
+      - ./infra/nginx/renthub.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./infra/nginx/renthub-locations.inc.template:/etc/nginx/templates/renthub-locations.inc.template:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # Nginx behind the ngrok tunnel (D-64): HTTP only, no published port (only the ngrok agent reaches it), no redirect
+  # (ngrok terminates TLS, a redirect would loop); the visitor's scheme comes from ngrok's X-Forwarded-Proto.
+  tunnel:
+    profiles: [tunnel]
+    build: ./frontend
+    image: renthub-frontend
+    container_name: renthub-tunnel
+    restart: unless-stopped
+    environment: *nginx-env
+    volumes:
+      - ./infra/nginx/renthub-tunnel.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./infra/nginx/renthub-locations.inc.template:/etc/nginx/templates/renthub-locations.inc.template:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # The ngrok agent: connects out (no router or firewall changes) and serves https://NGROK_DOMAIN -> tunnel:80.
+  ngrok:
+    profiles: [tunnel]
+    image: ngrok/ngrok:3.39.13-alpine
+    container_name: renthub-ngrok
+    restart: unless-stopped
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}
+    command: ["http", "tunnel:80", "--url=https://${NGROK_DOMAIN:-}", "--log=stdout"]
+    depends_on:
+      - tunnel
+
+volumes:
+  postgres-data:
+  redis-data:
+  s3-data:
