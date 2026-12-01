@@ -58,6 +58,15 @@ SeaweedFS. `STACK_URL` in `.env` (default `http://localhost`) is the address the
 `APP_BASE_URL` (chat origin, e-mail links) and `S3_PUBLIC_URL` (`<STACK_URL>/photos`). Run `--build` again after code
 changes. Run one profile at a time (`app` or `tunnel`, see "Deploy").
 
+On Windows `deploy.bat` does this for you: it asks for the server or takes it as an argument (`deploy.bat global`):
+
+- `local` — profile `app` built from this working copy, on `http://localhost` (`:HTTP_PORT` if not 80);
+- `global` — profile `tunnel` built from the latest **`origin/main`** only: the script fetches it into the git-ignored
+  worktree `.deploy/main` (this working copy, its branch and uncommitted changes are not used), copies `.env` there
+  and starts it under the same Compose project, so the database and files stay the same. Opened at the ngrok address.
+
+Either way the other profile's front door is stopped first.
+
 The application needs no environment variables except SMTP credentials for e-mail. Local configuration lives in
 `.env` at the repository root (git-ignored, the single configuration file and the only place for secrets; D-55).
 Spring Boot imports it itself

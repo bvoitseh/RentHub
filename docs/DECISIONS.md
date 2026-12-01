@@ -693,3 +693,17 @@ ngrok static domain instead of DuckDNS (no port forwarding on the router). **Dec
   `tunnel` (D-64); the always-on services stay without a profile.
 - The `DOMAIN` and `DUCKDNS_TOKEN` keys in `.env` are unused; existing `acme-data`/`certs` Docker volumes are no longer
   referenced and are left as they are (remove them by hand if not needed).
+
+## D-66 `deploy.bat` picks the profile; global deploys only `main` (2026-12-01)
+
+**Concerns:** NFR-2, D-64, D-65. **Request (author's):** one launcher that asks for the server; the public one must
+run exactly what is in `main`. **Decisions:**
+- `deploy.bat` in the repository root asks `local` / `global` (or takes it as the first argument) and stops the other
+  profile's Nginx/ngrok first, so only one front door runs.
+- `local`: profile `app` from the current working copy, `STACK_URL` overridden to `http://localhost` (plus
+  `:HTTP_PORT` from `.env` when it is not 80), because `.env` holds the ngrok address. `SESSION_COOKIE_SECURE` stays
+  as in `.env`: browsers accept `Secure` cookies on `http://localhost`.
+- `global`: `git fetch origin main`, then the detached worktree `.deploy/main` (git-ignored) is moved to `origin/main`
+  and built from there, never from the working copy. `.env` is copied into it. Compose runs with `-p` set to this
+  folder's project name, so containers, images and volumes (database, photos) are the same as for `local`. If
+  `origin/main` has no `tunnel` profile yet, the script stops with a message instead of deploying.
