@@ -38,6 +38,7 @@ export function isProblem(error: unknown): error is ProblemError {
 
 /** Ukrainian text to show the user for any failure (backend detail when present, generic text otherwise). */
 export function problemMessage(error: unknown): string {
+  if (isProblem(error) && error.code === 'too_many_requests') return uk.common.errorTooManyRequests
   if (isProblem(error)) return error.problem.detail ?? uk.common.errorGeneric
   if (error instanceof TypeError) return uk.common.errorNetwork
   return uk.common.errorGeneric

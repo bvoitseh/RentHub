@@ -12,7 +12,7 @@ renthub/
 ├─ docs/        SPECIFICATION.md · ARCHITECTURE.md · DECISIONS.md
 ├─ docker-compose.yml       the only Compose file: services always; profile app = backend + Nginx (HTTP), tunnel = backend + Nginx + ngrok (D-63, D-64, D-65)
 ├─ deploy.ps1   Windows launcher: local (profile app, working copy) or global (profile tunnel, origin/main) until Ctrl+C (D-66)
-├─ infra/       seaweedfs/ · nginx/ (HTTP and ngrok-tunnel server blocks; shared locations include) · backup/ · seed/ (D-36) · osm/ (D-48)
+├─ infra/       seaweedfs/ · nginx/ (HTTP and ngrok-tunnel server blocks; shared locations include; API rate limit, D-67) · backup/ · seed/ (D-36) · osm/ (D-48)
 └─ .env                 the single environment file per machine (git-ignored, D-55); keys listed in the README
 ```
 
@@ -104,7 +104,7 @@ session and registers the session in Spring's in-memory `SessionRegistry`. `Sess
 deactivation, admin block); `ConcurrentSessionFilter` answers 401 on an expired one. Logout is Spring Security's filter at `POST /api/v1/auth/logout`
 (204). Rate limits (NFR-14) are enforced in the services via `RateLimiter`, keyed per IP and per e-mail, stored through Spring Data Redis
 repositories: `RateLimitAttempts` (counter whose TTL starts with the first attempt and is read back on load) and `RateLimitBlock` (created when the
-limit is reached, TTL = window); see D-29.
+limit is reached, TTL = window); see D-29. In front of that, Nginx limits `/api/` to 10 r/s per client IP (burst 30, 429; D-67).
 
 **Accounts (FR-1…FR-3c) in short:** `User` owns the rules (single `USER` role that rents and rents out, D-30; account type / company fields, verify,
 deactivate, restore); `EmailTokenService` issues 256-bit random tokens and keeps only their SHA-256, as the `@RedisHash` entity `EmailToken` in the

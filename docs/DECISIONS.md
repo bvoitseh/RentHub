@@ -718,3 +718,22 @@ run exactly what is in `main`; it runs until Ctrl+C, which stops the deploy. **D
   when that changes. **Ctrl+C** runs the `finally` block: the backend and the front door stop (`docker compose stop`,
   data kept), the log windows are closed by process ID. The always-on services stay up for `bootRun`. Closing the
   window instead leaves the deploy running.
+
+## D-67 API request-rate limit in Nginx (2026-12-01)
+
+**Concerns:** NFR-14, NFR-4, D-63, D-64. **Request (author's):** a general rate limit, so floods such as a held-down
+page reload are stopped (the NFR-14 limiter only covers login, registration, password reset and resending the
+verification e-mail). **Decisions:**
+- **In Nginx, not in Spring:** `limit_req` needs no code or dependency and rejects the flood before the backend.
+  `infra/nginx/renthub-limits.conf.template` (rendered into `conf.d`, so at the http level) holds the zone:
+  `$binary_remote_addr`, **10 r/s**; `/api/` uses it with `burst=30 nodelay`. A page fires a few API calls at once,
+  so normal use never comes close. Fixed values (no environment variables): there is nothing to tune per machine.
+- Only `/api/`: static files, `/photos/` (cached for a week) and the `/ws` socket are cheap or long-lived.
+- Over the limit Nginx answers **429** with `application/problem+json`
+  `{"status":429,"code":"too_many_requests"}` and `Retry-After: 1`; the SPA shows
+  `uk.common.errorTooManyRequests` for that code (the Ukrainian text stays in the frontend i18n).
+- **Client IP behind ngrok:** the tunnel server block trusts the private ranges (the compose network) and takes the
+  rightmost untrusted `X-Forwarded-For` entry (`real_ip_recursive on`), i.e. the one the ngrok agent appended; a
+  visitor cannot pick their key by sending their own header. Without this every visitor would share the agent's IP.
+  The plain-HTTP server block (`app`) keeps the TCP peer.
+
