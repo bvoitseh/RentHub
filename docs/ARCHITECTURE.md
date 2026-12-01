@@ -10,8 +10,8 @@ renthub/
 ├─ renthub/     backend — Spring Boot 4.1 (Gradle), Java 25, package com.bohakka.renthub; Dockerfile (JRE, non-root)
 ├─ frontend/    SPA — React 19 + TypeScript + Vite 8, Tailwind CSS 4; Dockerfile (Node build → Nginx)
 ├─ docs/        SPECIFICATION.md · ARCHITECTURE.md · DECISIONS.md
-├─ docker-compose.yml       the only Compose file: services always; profile app = backend + Nginx (HTTP), edge = backend + HTTPS Nginx + acme.sh + DuckDNS, tunnel = backend + Nginx + ngrok (D-63, D-60, D-64)
-├─ infra/       seaweedfs/ · nginx/ (HTTP and HTTPS server blocks; shared locations include) · backup/ · seed/ (D-36) · osm/ (D-48)
+├─ docker-compose.yml       the only Compose file: services always; profile app = backend + Nginx (HTTP), tunnel = backend + Nginx + ngrok (D-63, D-64, D-65)
+├─ infra/       seaweedfs/ · nginx/ (HTTP and ngrok-tunnel server blocks; shared locations include) · backup/ · seed/ (D-36) · osm/ (D-48)
 └─ .env                 the single environment file per machine (git-ignored, D-55); keys listed in the README
 ```
 

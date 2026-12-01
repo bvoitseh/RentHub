@@ -683,3 +683,13 @@ ngrok static domain instead of DuckDNS (no port forwarding on the router). **Dec
 - **Licence:** the ngrok agent and service are proprietary (free plan, no payment details) — an explicit exception to
   CLAUDE.md §1.5 by the author, as in D-61. Known free-plan limits: the browser warning page on a first visit and small
   monthly traffic/request quotas.
+
+## D-65 DuckDNS edge removed; profiles `app` and `tunnel` (2026-12-01)
+
+**Concerns:** NFR-4, D-60, D-63, D-64. **Request (author's):** drop the `edge` profile; public HTTPS only through ngrok.
+**Decisions:**
+- Profile `edge` is removed (D-60 superseded): the `edge`, `acme` and `duckdns` services, the `acme-data` and `certs`
+  volumes and `renthub-https.conf.template`. Remaining profiles: `app` (backend + Nginx over HTTP on `HTTP_PORT`) and
+  `tunnel` (D-64); the always-on services stay without a profile.
+- The `DOMAIN` and `DUCKDNS_TOKEN` keys in `.env` are unused; existing `acme-data`/`certs` Docker volumes are no longer
+  referenced and are left as they are (remove them by hand if not needed).
