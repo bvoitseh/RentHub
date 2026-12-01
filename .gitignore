@@ -52,3 +52,6 @@ __pycache__/
 # Personal start scripts (start-local, start-duck: .ps1 and their .bat launchers)
 start-*.ps1
 start-*.bat
+
+# deploy.ps1 global: worktree with origin/main (D-66)
+.deploy/

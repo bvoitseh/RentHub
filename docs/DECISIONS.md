@@ -666,3 +666,55 @@ project instead of five, ngrok dropped (DuckDNS is the public address). **Decisi
   `infra/seaweedfs/s3-entrypoint.sh` (formerly `prod-entrypoint.sh`; the static `s3.json` is deleted).
   `S3_SEED_PHOTOS=false` skips the demo photos in production.
 - One container per process; a single all-in-one image was rejected.
+
+## D-64 ngrok returns as the `tunnel` profile of the single Compose file (2026-12-01)
+
+**Concerns:** NFR-4, D-60, D-61, D-63, CLAUDE.md §1.5. **Request (author's):** publish the project through the free
+ngrok static domain instead of DuckDNS (no port forwarding on the router). **Decisions:**
+- **Profile `tunnel`** in `docker-compose.yml`: `backend` + `tunnel` (Nginx from the frontend image, no published
+  port) + `ngrok` (`ngrok/ngrok:3.39.13-alpine`, forwarding `https://NGROK_DOMAIN` to `tunnel:80`). Settings in
+  `.env`: `NGROK_AUTHTOKEN`, `NGROK_DOMAIN`, `STACK_URL=https://NGROK_DOMAIN`, `SESSION_COOKIE_SECURE=true`. The
+  `edge` profile (DuckDNS) stays; one profile at a time, since `STACK_URL` names one public address.
+- **Certificates:** ngrok terminates TLS with its own certificate for `*.ngrok-free.app`; no Let's Encrypt, `acme` or
+  `duckdns` is involved (a certificate of our own is impossible: ngrok owns that DNS zone).
+- **`renthub-tunnel.conf.template`** (restored from D-61): HTTP only, no redirect (it would loop), the visitor's
+  scheme taken from ngrok's `X-Forwarded-Proto` and passed to Spring Boot (so the CSRF cookie is `Secure`), HSTS only
+  for HTTPS. The site stays same-origin, so the session, CSRF and the chat WebSocket origin check work unchanged.
+- **Licence:** the ngrok agent and service are proprietary (free plan, no payment details) — an explicit exception to
+  CLAUDE.md §1.5 by the author, as in D-61. Known free-plan limits: the browser warning page on a first visit and small
+  monthly traffic/request quotas.
+
+## D-65 DuckDNS edge removed; profiles `app` and `tunnel` (2026-12-01)
+
+**Concerns:** NFR-4, D-60, D-63, D-64. **Request (author's):** drop the `edge` profile; public HTTPS only through ngrok.
+**Decisions:**
+- Profile `edge` is removed (D-60 superseded): the `edge`, `acme` and `duckdns` services, the `acme-data` and `certs`
+  volumes and `renthub-https.conf.template`. Remaining profiles: `app` (backend + Nginx over HTTP on `HTTP_PORT`) and
+  `tunnel` (D-64); the always-on services stay without a profile.
+- The `DOMAIN` and `DUCKDNS_TOKEN` keys in `.env` are unused; existing `acme-data`/`certs` Docker volumes are no longer
+  referenced and are left as they are (remove them by hand if not needed).
+
+## D-66 `deploy.ps1` picks the profile; global deploys only `main` (2026-12-01)
+
+**Concerns:** NFR-2, D-64, D-65. **Request (author's):** one launcher that asks for the server; the public one must
+run exactly what is in `main`; it runs until Ctrl+C, which stops the deploy. **Decisions:**
+- **PowerShell, not a batch file:** `deploy.ps1` in the repository root, run from a console with
+  `powershell -ExecutionPolicy Bypass -File .\deploy.ps1 [local|global]` (the policy is bypassed for that process
+  only). cmd cannot clean up on Ctrl+C and needs fragile quoting; PowerShell has `try/finally`, argument arrays and
+  exit codes. Written for Windows PowerShell 5.1 (built into Windows), ASCII only.
+- It asks `local` / `global` (or takes it as the first argument) and stops the other profile's Nginx/ngrok first, so
+  only one front door runs.
+- `local`: profile `app` from the current working copy, `STACK_URL` overridden to `http://localhost` (plus
+  `:HTTP_PORT` from `.env` when it is not 80), because `.env` holds the ngrok address. `SESSION_COOKIE_SECURE` stays
+  as in `.env`: browsers accept `Secure` cookies on `http://localhost`.
+- `global`: `git fetch origin main`, then the detached worktree `.deploy/main` (git-ignored) is moved to `origin/main`
+  and built from there, never from the working copy. `.env` is copied into it. Compose runs with `-p` set to this
+  folder's project name, so containers, images and volumes (database, photos) are the same as for `local`. If
+  `origin/main` has no `tunnel` profile yet, the script stops with a message instead of deploying.
+- When `up -d` returns (Nginx waits for a healthy backend) it prints the URL (`STACK_URL`) and the source (working
+  copy or the `main` commit) and opens two PowerShell windows with `docker compose logs -f --tail 100`: `backend`, and
+  the front door (`frontend`, or `tunnel` + `ngrok`).
+- It then runs as long as the deploy: every 15 s it checks that the backend container is running and prints a line
+  when that changes. **Ctrl+C** runs the `finally` block: the backend and the front door stop (`docker compose stop`,
+  data kept), the log windows are closed by process ID. The always-on services stay up for `bootRun`. Closing the
+  window instead leaves the deploy running.

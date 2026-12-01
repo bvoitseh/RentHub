@@ -56,7 +56,26 @@ docker compose --profile app stop             # stop everything; plain `docker c
 The backend container takes its settings from `.env` but always talks to the compose PostgreSQL, Redis and
 SeaweedFS. `STACK_URL` in `.env` (default `http://localhost`) is the address the site is opened at: it becomes
 `APP_BASE_URL` (chat origin, e-mail links) and `S3_PUBLIC_URL` (`<STACK_URL>/photos`). Run `--build` again after code
-changes. Port 80 is shared with the `edge` profile (see "Deploy") — run one profile at a time.
+changes. Run one profile at a time (`app` or `tunnel`, see "Deploy").
+
+On Windows `deploy.ps1` does this for you. Run it from a PowerShell or cmd console in the repository root:
+
+```bash
+powershell -ExecutionPolicy Bypass -File .\deploy.ps1
+```
+
+It asks for the server, or takes it as an argument (`... -File .\deploy.ps1 global`):
+
+- `local` — profile `app` built from this working copy, on `http://localhost` (`:HTTP_PORT` if not 80);
+- `global` — profile `tunnel` built from the latest **`origin/main`** only: the script fetches it into the git-ignored
+  worktree `.deploy/main` (this working copy, its branch and uncommitted changes are not used), copies `.env` there
+  and starts it under the same Compose project, so the database and files stay the same. Opened at `STACK_URL`.
+
+Either way the other profile's front door is stopped first. When the site is up the script prints its URL and the
+source (working copy or the `main` commit) and opens two log windows: `backend`, and the front door (`frontend`, or
+`tunnel` + `ngrok`). The script then keeps running and reports when the backend goes down or comes back; press
+**Ctrl+C** in its window to stop the deploy (backend and front door stop, the log windows close; PostgreSQL, Redis and
+SeaweedFS keep running). Closing the window instead leaves the containers running.
 
 The application needs no environment variables except SMTP credentials for e-mail. Local configuration lives in
 `.env` at the repository root (git-ignored, the single configuration file and the only place for secrets; D-55).
@@ -155,26 +174,25 @@ One server with Docker runs the whole project from `docker-compose.yml` (D-63); 
 | Service | Profile | Image | Role |
 |---|---|---|---|
 | `postgres`, `redis`, `s3`, `s3-init` | always | `postgres:18-alpine`, `redis:8.2.11-alpine`, `chrislusf/seaweedfs:4.50` | database; rate limits, tokens, caches; photo and chat-file storage (`s3-init` creates the buckets) |
-| `backend` | `app`, `edge` | built from `renthub/Dockerfile` (`eclipse-temurin:25-jre-alpine`, non-root) | Spring Boot; not published, reached through Nginx |
+| `backend` | `app`, `tunnel` | built from `renthub/Dockerfile` (`eclipse-temurin:25-jre-alpine`, non-root) | Spring Boot; not published, reached through Nginx |
 | `frontend` | `app` | built from `frontend/Dockerfile` (Node → `nginx:1.28-alpine`) | SPA over HTTP on `HTTP_PORT` (80); proxies `/api`, `/ws`, `/actuator/health` (status only, D-62), `/photos` (read-only) |
-| `edge` | `edge` | the same frontend image | the same over HTTPS on 80/443 (80 redirects), HSTS |
-| `acme`, `duckdns` | `edge` | `neilpang/acme.sh:3.1.5` | Let's Encrypt certificate via DuckDNS DNS-01 (auto-renewed); DuckDNS IP updater |
+| `tunnel` | `tunnel` | the same frontend image | the same over HTTP, not published; reached only by `ngrok` |
+| `ngrok` | `tunnel` | `ngrok/ngrok:3.39.13-alpine` (free plan, proprietary, D-64) | HTTPS on ngrok's static domain with ngrok's certificate, forwarded to `tunnel` |
 
-### HTTPS with DuckDNS (profile `edge`, D-60)
+### HTTPS through ngrok (profile `tunnel`, D-64)
 
-Needs a **public IP** — the router's WAN address must equal the one `curl ifconfig.me` shows; behind the provider's
-CGNAT (a WAN address in `100.64.0.0/10`) nothing from the internet reaches the machine — and TCP **80** and **443**
-forwarded to it (on Windows also allowed in the firewall:
-`New-NetFirewallRule -DisplayName "RentHub HTTP/HTTPS" -Direction Inbound -Protocol TCP -LocalPort 80,443 -Action Allow`).
+No public IP or router/firewall changes are needed: the ngrok agent connects out and serves
+`https://<your-domain>.ngrok-free.app`. ngrok terminates TLS with its own certificate, so there is no certificate to
+issue or renew here.
 
-1. Install Docker with the Compose plugin and clone the repository (e.g. to `/opt/renthub`).
-2. Sign in at https://www.duckdns.org, create a subdomain and copy the token.
+1. Install Docker with the Compose plugin and clone the repository.
+2. In the ngrok dashboard copy the authtoken and your free static domain.
 3. Create `.env` in the repository root (git-ignored, never commit it):
 
    ```properties
-   STACK_URL=https://myrenthub.duckdns.org   # becomes APP_BASE_URL and S3_PUBLIC_URL (<STACK_URL>/photos)
-   DOMAIN=myrenthub.duckdns.org
-   DUCKDNS_TOKEN=...
+   NGROK_AUTHTOKEN=...
+   NGROK_DOMAIN=truly-concise-rabbit.ngrok-free.app
+   STACK_URL=https://truly-concise-rabbit.ngrok-free.app   # APP_BASE_URL and S3_PUBLIC_URL (<STACK_URL>/photos)
    SESSION_COOKIE_SECURE=true
    S3_ACCESS_KEY=...            # any random values; SeaweedFS is configured from them
    S3_SECRET_KEY=...
@@ -194,19 +212,15 @@ forwarded to it (on Windows also allowed in the firewall:
    and `pg_hba.conf` must allow the Docker subnet). Flyway creates the tables on the first start, so the `public`
    schema must be empty then. Optional: `LOG_LEVEL` (INFO), `S3_BUCKET`, `CSP_IMG_SRC_EXTRA`, `BACKUP_DIR`,
    `RETENTION_DAYS` and every key from the configuration table above.
-4. Issue the certificate once (the `acme` daemon renews it later):
+4. Start: `docker compose --profile tunnel up -d --build`, check `docker compose --profile tunnel ps` (backend
+   `healthy`) and `docker compose --profile tunnel logs ngrok`, then open `STACK_URL`. Stop:
+   `docker compose --profile tunnel stop`.
+5. Update: `git pull`, then the same `up -d --build`; Flyway applies new migrations on start.
 
-   ```bash
-   docker compose --profile edge run --rm acme --issue --dns dns_duckdns -d myrenthub.duckdns.org --server letsencrypt --dnssleep 60
-   docker compose --profile edge run --rm acme --install-cert -d myrenthub.duckdns.org --ecc --key-file /certs/privkey.pem --fullchain-file /certs/fullchain.pem
-   ```
+Free-plan limits: a browser's first visit (also from an e-mail link) shows ngrok's warning page («Visit Site» once),
+and the monthly traffic and request quotas are small (photos and videos use them up quickly).
 
-5. Start: `docker compose --profile edge up -d --build`, check `docker compose --profile edge ps` (backend `healthy`)
-   and open the site from outside the network (e.g. a phone on mobile data; many routers cannot reach their own
-   public address from inside). Stop: `docker compose --profile edge stop`.
-6. Update: `git pull`, then the same `up -d --build`; Flyway applies new migrations on start.
-
-Without a domain and certificate, `docker compose --profile app up -d --build` serves the same stack over plain HTTP
+Without ngrok, `docker compose --profile app up -d --build` serves the same stack over plain HTTP
 (`STACK_URL=http://<host>`, `SESSION_COOKIE_SECURE=false`).
 
 ### Backups and restore (NFR-2)

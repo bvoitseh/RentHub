@@ -4,12 +4,12 @@
 #   docker compose up -d                          services only, for development with bootRun + Vite:
 #                                                 PostgreSQL, Redis, SeaweedFS (S3) and its bucket job
 #   docker compose --profile app up -d --build    + backend and frontend (Nginx) on http://localhost
-#   docker compose --profile edge up -d --build   + backend, HTTPS Nginx, acme.sh and DuckDNS: https://DOMAIN (D-60)
+#   docker compose --profile tunnel up -d --build + backend, Nginx and the ngrok agent: https://NGROK_DOMAIN (D-64)
 #   docker compose --profile <name> stop          stop (a plain `stop` leaves profile services running)
 #
-# Use one profile at a time (app and edge both publish port 80). STACK_URL is the address the site is opened at.
-# Images: postgres (PostgreSQL License), redis (RSALv2/SSPLv1/AGPLv3), chrislusf/seaweedfs (Apache-2.0),
-# eclipse-temurin (GPLv2+CE), nginx (BSD-2-Clause), neilpang/acme.sh (GPL-3.0).
+# Use one profile at a time (STACK_URL, the address the site is opened at, names one address). Images: postgres
+# (PostgreSQL License), redis (RSALv2/SSPLv1/AGPLv3), chrislusf/seaweedfs (Apache-2.0), eclipse-temurin (GPLv2+CE),
+# nginx (BSD-2-Clause); ngrok/ngrok (the ngrok agent: free plan, proprietary — the author's exception, D-64).
 
 services:
   # PostgreSQL, the only database (D-54). Local credentials; in production the backend may use an existing server
@@ -84,7 +84,7 @@ services:
   # server instead (STACK_DB_URL / STACK_DB_USERNAME / STACK_DB_PASSWORD; host.docker.internal reaches the host).
   # Not published on the host, so it never clashes with bootRun on :8080 — stop bootRun while it runs (same jobs).
   backend:
-    profiles: [app, edge]
+    profiles: [app, tunnel]
     build: ./renthub
     image: renthub-backend
     container_name: renthub-backend
@@ -123,7 +123,7 @@ services:
       S3_UPSTREAM: s3:8333
       S3_BUCKET: ${S3_BUCKET:-renthub-photos}
       CSP_IMG_SRC_EXTRA: ${CSP_IMG_SRC_EXTRA:-}
-      NGINX_ENVSUBST_FILTER: "^(DOMAIN|BACKEND_UPSTREAM|S3_UPSTREAM|S3_BUCKET|CSP_IMG_SRC_EXTRA)$$"
+      NGINX_ENVSUBST_FILTER: "^(BACKEND_UPSTREAM|S3_UPSTREAM|S3_BUCKET|CSP_IMG_SRC_EXTRA)$$"
     volumes:
       - ./infra/nginx/renthub.conf.template:/etc/nginx/templates/default.conf.template:ro
       - ./infra/nginx/renthub-locations.inc.template:/etc/nginx/templates/renthub-locations.inc.template:ro
@@ -131,62 +131,35 @@ services:
       backend:
         condition: service_healthy
 
-  # HTTPS Nginx for a public IP (D-60): redirects 80 -> 443, serves the SPA, proxies like the frontend. Reloads every
-  # 6 hours so a renewed certificate is picked up. Needs DOMAIN and a certificate (README, first issue).
-  edge:
-    profiles: [edge]
+  # Nginx behind the ngrok tunnel (D-64): HTTP only, no published port (only the ngrok agent reaches it), no redirect
+  # (ngrok terminates TLS, a redirect would loop); the visitor's scheme comes from ngrok's X-Forwarded-Proto.
+  tunnel:
+    profiles: [tunnel]
     build: ./frontend
     image: renthub-frontend
-    container_name: renthub-edge
+    container_name: renthub-tunnel
     restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-    environment:
-      <<: *nginx-env
-      DOMAIN: ${DOMAIN:-}
-    command:
-      - /bin/sh
-      - -c
-      - (while :; do sleep 6h; nginx -s reload; done) & exec /docker-entrypoint.sh nginx -g 'daemon off;'
+    environment: *nginx-env
     volumes:
-      - ./infra/nginx/renthub-https.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./infra/nginx/renthub-tunnel.conf.template:/etc/nginx/templates/default.conf.template:ro
       - ./infra/nginx/renthub-locations.inc.template:/etc/nginx/templates/renthub-locations.inc.template:ro
-      - certs:/etc/nginx/certs:ro
     depends_on:
       backend:
         condition: service_healthy
 
-  # Let's Encrypt certificate for DOMAIN via the DuckDNS DNS-01 challenge; the daemon renews it into the certs volume.
-  acme:
-    profiles: [edge]
-    image: neilpang/acme.sh:3.1.5
-    container_name: renthub-acme
-    restart: unless-stopped
-    command: daemon
-    environment:
-      DuckDNS_Token: ${DUCKDNS_TOKEN:-}
-    volumes:
-      - acme-data:/acme.sh
-      - certs:/certs
-
-  # Keeps the DuckDNS record on the current public IP (every 5 minutes; logs OK or KO, never the token).
-  duckdns:
-    profiles: [edge]
-    image: neilpang/acme.sh:3.1.5
-    container_name: renthub-duckdns
+  # The ngrok agent: connects out (no router or firewall changes) and serves https://NGROK_DOMAIN -> tunnel:80.
+  ngrok:
+    profiles: [tunnel]
+    image: ngrok/ngrok:3.39.13-alpine
+    container_name: renthub-ngrok
     restart: unless-stopped
     environment:
-      DOMAIN: ${DOMAIN:-}
-      DUCKDNS_TOKEN: ${DUCKDNS_TOKEN:-}
-    entrypoint:
-      - /bin/sh
-      - -c
-      - while :; do curl -sS "https://www.duckdns.org/update?domains=$${DOMAIN%%.*}&token=$${DUCKDNS_TOKEN}&ip="; echo; sleep 300; done
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}
+    command: ["http", "tunnel:80", "--url=https://${NGROK_DOMAIN:-}", "--log=stdout"]
+    depends_on:
+      - tunnel
 
 volumes:
   postgres-data:
   redis-data:
   s3-data:
-  acme-data:
-  certs:
