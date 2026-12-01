@@ -5,8 +5,9 @@ rem   global  profile tunnel from the latest origin/main, checked out into the .
 rem           working copy): https://NGROK_DOMAIN through ngrok (STACK_URL from .env)
 rem Both use this folder's Compose project name, so the containers and volumes are the same ones; the other profile's
 rem front door is stopped first, so only one runs at a time. When the site is up it prints its URL and opens two
-rem windows following the logs: the backend, and the front door (Nginx; with ngrok for global). Closing a log window
-rem leaves the containers running. Settings: .env (D-55).
+rem windows following the logs: the backend, and the front door (Nginx; with ngrok for global). Then it keeps running
+rem and watches the backend until S is pressed, which stops the deploy and closes the log windows. Closing a window
+rem instead leaves the containers running. Settings: .env (D-55).
 
 rem Re-run inside "cmd /k", so the window stays open whatever happens (also when cmd aborts the script).
 if not defined RENTHUB_DEPLOY_SHELL (
@@ -85,6 +86,27 @@ echo  Source: %SOURCE%
 echo  Logs:   separate windows "backend" and "%FRONT%"
 echo ============================================================
 echo.
+echo Running. Press S here to stop the deploy (backend and %FRONT% stop, the log windows close).
+set "LAST=up"
+
+rem Waits for S; every 15 seconds checks the backend and prints a line when its state changes.
+:watch
+choice /c sw /t 15 /d w /n >nul
+if errorlevel 2 goto check
+goto stop
+
+:check
+set "STATE=down"
+for /f %%I in ('%COMPOSE% ps -q --status running backend 2^>nul') do set "STATE=up"
+if not "%STATE%"=="%LAST%" echo [%time:~0,8%] backend: %STATE%
+set "LAST=%STATE%"
+goto watch
+
+:stop
+echo Stopping...
+%COMPOSE% stop %FRONT% backend
+taskkill /fi "WINDOWTITLE eq RentHub logs*" /t /f >nul 2>&1
+echo Deploy stopped. PostgreSQL, Redis and SeaweedFS keep running.
 exit /b 0
 
 :fail

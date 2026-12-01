@@ -711,3 +711,7 @@ run exactly what is in `main`. **Decisions:**
   (Nginx waits for a healthy backend) it prints the URL (`STACK_URL`) and the source (working copy or the `main`
   commit) and opens two `cmd` windows with `docker compose logs -f --tail 100`: `backend`, and the front door
   (`frontend`, or `tunnel` + `ngrok`). Closing a log window leaves the containers running.
+- The script runs as long as the deploy: it waits for **S** (`choice` with a 15 s timeout) and between key presses
+  checks that the backend container is running, printing a line when that changes. **S** stops the backend and the
+  front door (`docker compose stop`, data kept) and closes the log windows; the always-on services stay up for
+  `bootRun`. A batch file cannot react to its window being closed, so closing it leaves the deploy running.
