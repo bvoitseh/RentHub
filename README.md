@@ -58,12 +58,18 @@ SeaweedFS. `STACK_URL` in `.env` (default `http://localhost`) is the address the
 `APP_BASE_URL` (chat origin, e-mail links) and `S3_PUBLIC_URL` (`<STACK_URL>/photos`). Run `--build` again after code
 changes. Run one profile at a time (`app` or `tunnel`, see "Deploy").
 
-On Windows `deploy.bat` does this for you: it asks for the server or takes it as an argument (`deploy.bat global`):
+On Windows `deploy.ps1` does this for you. Run it from a PowerShell or cmd console in the repository root:
+
+```bash
+powershell -ExecutionPolicy Bypass -File .\deploy.ps1
+```
+
+It asks for the server, or takes it as an argument (`... -File .\deploy.ps1 global`):
 
 - `local` — profile `app` built from this working copy, on `http://localhost` (`:HTTP_PORT` if not 80);
 - `global` — profile `tunnel` built from the latest **`origin/main`** only: the script fetches it into the git-ignored
   worktree `.deploy/main` (this working copy, its branch and uncommitted changes are not used), copies `.env` there
-  and starts it under the same Compose project, so the database and files stay the same. Opened at the ngrok address.
+  and starts it under the same Compose project, so the database and files stay the same. Opened at `STACK_URL`.
 
 Either way the other profile's front door is stopped first. When the site is up the script prints its URL and the
 source (working copy or the `main` commit) and opens two log windows: `backend`, and the front door (`frontend`, or

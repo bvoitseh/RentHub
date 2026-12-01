@@ -694,12 +694,16 @@ ngrok static domain instead of DuckDNS (no port forwarding on the router). **Dec
 - The `DOMAIN` and `DUCKDNS_TOKEN` keys in `.env` are unused; existing `acme-data`/`certs` Docker volumes are no longer
   referenced and are left as they are (remove them by hand if not needed).
 
-## D-66 `deploy.bat` picks the profile; global deploys only `main` (2026-12-01)
+## D-66 `deploy.ps1` picks the profile; global deploys only `main` (2026-12-01)
 
 **Concerns:** NFR-2, D-64, D-65. **Request (author's):** one launcher that asks for the server; the public one must
-run exactly what is in `main`. **Decisions:**
-- `deploy.bat` in the repository root asks `local` / `global` (or takes it as the first argument) and stops the other
-  profile's Nginx/ngrok first, so only one front door runs.
+run exactly what is in `main`; it runs until Ctrl+C, which stops the deploy. **Decisions:**
+- **PowerShell, not a batch file:** `deploy.ps1` in the repository root, run from a console with
+  `powershell -ExecutionPolicy Bypass -File .\deploy.ps1 [local|global]` (the policy is bypassed for that process
+  only). cmd cannot clean up on Ctrl+C and needs fragile quoting; PowerShell has `try/finally`, argument arrays and
+  exit codes. Written for Windows PowerShell 5.1 (built into Windows), ASCII only.
+- It asks `local` / `global` (or takes it as the first argument) and stops the other profile's Nginx/ngrok first, so
+  only one front door runs.
 - `local`: profile `app` from the current working copy, `STACK_URL` overridden to `http://localhost` (plus
   `:HTTP_PORT` from `.env` when it is not 80), because `.env` holds the ngrok address. `SESSION_COOKIE_SECURE` stays
   as in `.env`: browsers accept `Secure` cookies on `http://localhost`.
@@ -707,13 +711,10 @@ run exactly what is in `main`. **Decisions:**
   and built from there, never from the working copy. `.env` is copied into it. Compose runs with `-p` set to this
   folder's project name, so containers, images and volumes (database, photos) are the same as for `local`. If
   `origin/main` has no `tunnel` profile yet, the script stops with a message instead of deploying.
-- The script re-runs itself in `cmd /k`, so its window stays open after success or any error. When `up -d` returns
-  (Nginx waits for a healthy backend) it prints the URL (`STACK_URL`) and the source (working copy or the `main`
-  commit) and opens two `cmd` windows with `docker compose logs -f --tail 100`: `backend`, and the front door
-  (`frontend`, or `tunnel` + `ngrok`). Closing a log window leaves the containers running.
-- The script runs as long as the deploy and is stopped only with **Ctrl+C**. cmd cannot run clean-up on Ctrl+C, so
-  the wait runs in `infra/deploy/deploy-watch.ps1` (Windows PowerShell, started with `-ExecutionPolicy Bypass` for
-  that process only): every 15 s it checks that the backend container is running and prints a line when that
-  changes; on Ctrl+C its `finally` block stops the backend and the front door (`docker compose stop`, data kept) and
-  closes the log windows. The always-on services stay up for `bootRun`. Closing the window instead (no Ctrl+C)
-  leaves the deploy running.
+- When `up -d` returns (Nginx waits for a healthy backend) it prints the URL (`STACK_URL`) and the source (working
+  copy or the `main` commit) and opens two PowerShell windows with `docker compose logs -f --tail 100`: `backend`, and
+  the front door (`frontend`, or `tunnel` + `ngrok`).
+- It then runs as long as the deploy: every 15 s it checks that the backend container is running and prints a line
+  when that changes. **Ctrl+C** runs the `finally` block: the backend and the front door stop (`docker compose stop`,
+  data kept), the log windows are closed by process ID. The always-on services stay up for `bootRun`. Closing the
+  window instead leaves the deploy running.

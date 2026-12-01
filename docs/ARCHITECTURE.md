@@ -11,7 +11,8 @@ renthub/
 ├─ frontend/    SPA — React 19 + TypeScript + Vite 8, Tailwind CSS 4; Dockerfile (Node build → Nginx)
 ├─ docs/        SPECIFICATION.md · ARCHITECTURE.md · DECISIONS.md
 ├─ docker-compose.yml       the only Compose file: services always; profile app = backend + Nginx (HTTP), tunnel = backend + Nginx + ngrok (D-63, D-64, D-65)
-├─ infra/       seaweedfs/ · nginx/ (HTTP and ngrok-tunnel server blocks; shared locations include) · backup/ · deploy/ (D-66) · seed/ (D-36) · osm/ (D-48)
+├─ deploy.ps1   Windows launcher: local (profile app, working copy) or global (profile tunnel, origin/main) until Ctrl+C (D-66)
+├─ infra/       seaweedfs/ · nginx/ (HTTP and ngrok-tunnel server blocks; shared locations include) · backup/ · seed/ (D-36) · osm/ (D-48)
 └─ .env                 the single environment file per machine (git-ignored, D-55); keys listed in the README
 ```
 

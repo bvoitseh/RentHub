@@ -53,5 +53,5 @@ __pycache__/
 start-*.ps1
 start-*.bat
 
-# deploy.bat global: worktree with origin/main (D-66)
+# deploy.ps1 global: worktree with origin/main (D-66)
 .deploy/
