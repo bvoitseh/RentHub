@@ -12,17 +12,16 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.MessageSource;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * Sends the FR-15a / FR-15b booking e-mails after the booking transaction commits, on the async pool, so they never
- * block or fail the request. Texts are {@code mail.booking.<type>.subject/body} in messages_uk.properties; the body
+ * block or fail the request. Texts are {@code mail.booking.<type>.*} in messages_uk.properties; their
  * arguments are, in order: {0} recipient, {1} other party, {2} listing, {3} period, {4} length («3 доби»), {5} units,
- * {6} handover, {7} total, {8} answer / review deadline, {9} owner's phone, {10} cancellation reason, {11} link to
- * the page to act on, {12} catalogue link, {13} rating («4 з 5»), {14} review or reply text.
+ * {6} handover, {7} total, {8} answer / review deadline, {9} owner's phone, {10} cancellation reason,
+ * {11} rating («4 з 5»), {12} review or reply text.
  */
 @Component
 @RequiredArgsConstructor
@@ -33,7 +32,7 @@ public class BookingMailListener {
 		RenthubApplication.UI_LOCALE);
 
 	private final MailDelivery delivery;
-	private final MessageSource messages;
+	private final MailComposer composer;
 	private final AppProperties app;
 
 	@Async
@@ -43,25 +42,21 @@ public class BookingMailListener {
 		Object[] args = {notice.recipientName(), notice.otherPartyName(), notice.equipmentTitle(),
 			period(notice.dateFrom(), notice.dateTo()), days(notice.days()), String.valueOf(notice.units()),
 			handover(notice.handover()), money(notice.totalPrice()), deadline(notice.deadline()),
-			orDash(notice.ownerPhone()), orDash(notice.cancelReason()), app.baseUrl() + path(notice),
-			app.baseUrl() + "/catalog", notice.reviewRating() == null ? "—" : notice.reviewRating() + " з 5",
+			orDash(notice.ownerPhone()), orDash(notice.cancelReason()),
+			notice.reviewRating() == null ? "—" : notice.reviewRating() + " з 5",
 			orDash(notice.reviewText())};
-		EmailMessage message = new EmailMessage(notice.recipientEmail(), text(prefix + ".subject", args),
-			text(prefix + ".body", args));
+		EmailMessage message = composer.compose(notice.recipientEmail(), prefix, app.baseUrl() + path(notice), args);
 		delivery.deliver(message, "booking " + notice.bookingId() + " " + notice.type());
 	}
 
-	/** Where the recipient acts: their booking list, or the profile that shows the review (FR-18). */
+	/** Where the button leads: the booking list, the catalogue if the rental fell through, or the review (FR-18). */
 	private static String path(BookingNotice notice) {
 		return switch (notice.type()) {
+			case REJECTED, EXPIRED, CANCELLED_BY_OWNER, CANCELLED_BY_ADMIN -> "/catalog";
 			case REVIEW_PUBLISHED -> "/users/" + notice.recipientId();
 			case REVIEW_REPLIED -> "/users/" + notice.otherPartyId();
 			default -> notice.recipientIsOwner() ? "/my/requests" : "/my/bookings";
 		};
-	}
-
-	private String text(String key, Object... args) {
-		return messages.getMessage(key, args, RenthubApplication.UI_LOCALE);
 	}
 
 	private static String period(LocalDate from, LocalDate to) {
