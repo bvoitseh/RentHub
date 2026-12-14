@@ -718,3 +718,16 @@ run exactly what is in `main`; it runs until Ctrl+C, which stops the deploy. **D
   when that changes. **Ctrl+C** runs the `finally` block: the backend and the front door stop (`docker compose stop`,
   data kept), the log windows are closed by process ID. The always-on services stay up for `bootRun`. Closing the
   window instead leaves the deploy running.
+
+## D-67 Branded HTML e-mails with a plain-text version (2026-12-14)
+
+**Concerns:** FR-1, FR-3a, FR-15a, FR-15b, FR-18, FR-20, D-57, NFR-13. **Request (author's):** e-mails should be designed,
+not plain text only. **Decisions:**
+- Every e-mail is multipart: HTML, and plain text for clients that do not show HTML. Both come from the same texts in
+  `messages_uk.properties`, so they cannot drift apart. The sender is shown as "RentHub"; the address is unchanged.
+- One layout (`templates/mail/layout.html`, colours of the site) for all 13 e-mails: title, paragraphs, optional table
+  of details, optional quote (reason, review), one button with the link repeated as text, optional small print.
+- **No template engine:** one page with a few optional blocks does not justify a new dependency (Thymeleaf,
+  Apache-2.0, is the natural choice if the e-mails ever need different layouts).
+- All values are HTML-escaped (names, titles, reasons and reviews are user input). Inline styles and tables, because
+  mail clients ignore most CSS; no images, so nothing is blocked and no public URL is needed for a logo.
