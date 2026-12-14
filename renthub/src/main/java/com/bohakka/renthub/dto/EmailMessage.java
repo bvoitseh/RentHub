@@ -1,5 +1,5 @@
 package com.bohakka.renthub.dto;
 
-/** A plain-text e-mail to one recipient; subject and body are Ukrainian. */
-public record EmailMessage(String to, String subject, String body) {
+/** An e-mail to one recipient in two equivalent versions, HTML and plain text (D-67); all texts are Ukrainian. */
+public record EmailMessage(String to, String subject, String text, String html) {
 }

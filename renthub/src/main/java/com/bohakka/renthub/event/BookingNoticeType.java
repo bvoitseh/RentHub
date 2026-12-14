@@ -1,7 +1,7 @@
 package com.bohakka.renthub.event;
 
 /**
- * The booking e-mails of FR-15a / FR-15b / FR-18. Each type has its templates {@code mail.booking.<key>.subject/body}
+ * The booking e-mails of FR-15a / FR-15b / FR-18. Each type has its templates {@code mail.booking.<key>.*}
  * in messages_uk.properties. Booking-change types go to a fixed side ({@link #toOwner()}); the review types go to the
  * side the review concerns, chosen by the notifier.
  */
