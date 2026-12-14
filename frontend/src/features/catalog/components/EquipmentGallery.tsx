@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { EquipmentCover } from '@/features/catalog/components/EquipmentCover'
+import { GalleryArrow } from '@/features/catalog/components/GalleryArrow'
 import type { Photo, Video } from '@/features/catalog/types'
 import { uk } from '@/i18n/uk'
 
@@ -15,10 +16,30 @@ export function EquipmentGallery({ photos, video = null, title }: EquipmentGalle
   const count = photos.length + (video ? 1 : 0)
   const showVideo = video !== null && index === photos.length
   const current = photos[Math.min(index, photos.length - 1)]
+  const step = (delta: number) => setIndex((i) => (i + delta + count) % count)
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="overflow-hidden rounded-lg border border-slate-200">
+      <div
+        className="relative overflow-hidden rounded-lg border border-slate-200"
+        tabIndex={count > 1 ? 0 : undefined}
+        onKeyDown={(e) => {
+          if (count < 2 || e.target !== e.currentTarget) return
+          if (e.key === 'ArrowLeft') step(-1)
+          if (e.key === 'ArrowRight') step(1)
+        }}
+      >
+        {count > 1 && (
+          <>
+            <GalleryArrow direction="prev" label={uk.media.previous} onClick={() => step(-1)} />
+            <GalleryArrow direction="next" label={uk.media.next} onClick={() => step(1)} />
+            {!showVideo && (
+              <span className="pointer-events-none absolute bottom-2 right-2 z-10 rounded-full bg-black/55 px-2 py-0.5 text-xs text-white">
+                {uk.media.position(index + 1, count)}
+              </span>
+            )}
+          </>
+        )}
         {showVideo ? (
           <video
             src={video.url}

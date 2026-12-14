@@ -18,4 +18,7 @@ export const media = {
   videoUploading: (percent: number) => `Завантаження відео… ${percent}%`,
   removeVideo: 'Видалити відео',
   playVideo: 'Відео',
+  previous: 'Попереднє',
+  next: 'Наступне',
+  position: (current: number, total: number) => `${current} / ${total}`,
 } as const

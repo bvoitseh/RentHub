@@ -1,0 +1,8 @@
+# Request-rate limit for the REST API per client IP (D-67), at the http level: the nginx image renders this file into
+# /etc/nginx/conf.d/renthub-limits.conf, which nginx.conf includes inside "http". Applied by /api/ in
+# renthub-locations.inc.template. 10 r/s on average with bursts of 30 covers normal browsing (a page makes a few API
+# calls at once) and stops floods such as a held-down reload. The login, registration and reset limits of NFR-14 stay
+# in the backend.
+limit_req_zone $binary_remote_addr zone=api:10m rate=10r/s;
+limit_req_status 429;
+limit_req_log_level warn;

@@ -2,7 +2,7 @@ package com.bohakka.renthub.service;
 
 import com.bohakka.renthub.dto.EmailMessage;
 
-/** Builds the branded HTML e-mail and its plain-text version from the texts in messages_uk.properties (D-67). */
+/** Builds the branded HTML e-mail and its plain-text version from the texts in messages_uk.properties (D-68). */
 public interface MailComposer {
 
 	/**

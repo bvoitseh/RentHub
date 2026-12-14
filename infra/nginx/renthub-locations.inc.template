@@ -21,14 +21,23 @@ add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 add_header Permissions-Policy "camera=(self), microphone=(self), geolocation=(self)" always;
 add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org ${CSP_IMG_SRC_EXTRA}; media-src 'self' blob: ${CSP_IMG_SRC_EXTRA}; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
 
-# REST API -> Spring Boot.
+# REST API -> Spring Boot, rate-limited per client IP (zone in renthub-limits.conf.template, D-67); over the limit the
+# answer is 429 with a problem body the SPA turns into a Ukrainian message.
 location /api/ {
+    limit_req zone=api burst=30 nodelay;
+    error_page 429 = @too_many_requests;
     proxy_pass http://${BACKEND_UPSTREAM};
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $forwarded_proto;
     proxy_read_timeout 60s;
+}
+
+location @too_many_requests {
+    default_type application/problem+json;
+    add_header Retry-After 1 always;
+    return 429 '{"status":429,"title":"Too Many Requests","code":"too_many_requests"}';
 }
 
 # Chat push (D-57): STOMP over WebSocket -> Spring Boot; long-lived, so a generous read timeout (STOMP heartbeats
